@@ -189,6 +189,7 @@ SpeechEngine.getInstance().updateCommandKeywords(
 
 - [离线语音唤醒与固定命令词 SDK 接口文档](libspeech/docs/语音唤醒与识别SDK接口文档.md)
 - [Android 项目离线语音唤醒与固定命令词集成指南](libspeech/docs/Android项目集成指南.md)
+- [Sherpa-ONNX 原始开源项目接口文档](libspeech/docs/Sherpa-ONNX原始接口文档.md)
 
 ---
 
