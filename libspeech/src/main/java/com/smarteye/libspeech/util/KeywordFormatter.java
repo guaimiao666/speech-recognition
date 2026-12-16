@@ -16,6 +16,9 @@ public final class KeywordFormatter {
         return joinInternal(keywordLines, " / ");
     }
 
+    /**
+     * 拼接单条关键词规则；{@code tokenizedPhrase} 可为中文、英文、中英混合、数字拼音，或已拆分好的 ppinyin/ARPAbet 音素。
+     */
     public static String formatRule(
             String tokenizedPhrase,
             float boostingScore,

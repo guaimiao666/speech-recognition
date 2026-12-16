@@ -38,9 +38,30 @@
 
 > 若需要支持多种同义说法（如“开始拍照”和“拍张照片”），在 `command_keywords.txt` 里写两行，末尾都使用相同的 `@拍照` 标签即可。
 
-### 2.1 规则语法与格式要求
+### 2.1 推荐方式：直接传入中文 / 英文 / 数字拼音（SDK 自动转写）
 
-每行配置一条规则，格式为：
+`:libspeech` 已内置离线中文单字/多音词组表（`zh_char_ppinyin.bin`、`zh_phrase_ppinyin.txt`）和 CMUdict 英文发音词典（`en_cmudict.txt` + 规则回退），在配置 `setInlineWakeupKeywords` / `setInlineCommandKeywords`、关键词文件或调用 `updateWakeupKeywords` / `updateCommandKeywords` 时，**直接传入中文或英文词组即可**：
+
+```java
+// 1. 纯中文（自动转写为 ppinyin 并补全 @原词）
+SpeechEngine.getInstance().updateWakeupKeywords("你好安全帽");
+
+// 2. 带加权分/阈值及同义词 @标签
+SpeechEngine.getInstance().updateCommandKeywords(
+        "开始录像 :1.8 #0.30\n"
+      + "拍张照片 :1.5 #0.35 @拍照\n"
+      + "打开WiFi :1.6 #0.30 @打开WiFi");
+
+// 3. 英文或中英混合
+SpeechEngine.getInstance().updateWakeupKeywords("hey camera @HEY_CAMERA");
+
+// 4. 遇到冷门多音字时，可用数字声调拼音（1~4 声，5 轻声，v/u: 表示 ü）精确指定：
+SpeechEngine.getInstance().updateCommandKeywords("chong2 qing4 @重庆");
+```
+
+### 2.2 进阶：原始音素规则语法（向后兼容）
+
+若需要针对个别词微调底层音素，也支持直接编写原始 `ppinyin` / ARPAbet 音素规则（SDK 检测到已是合法音素序列会原样透传）：
 ```text
 <发音音素序列> [:加权分] [#触发阈值] [@展示标签]
 ```
@@ -52,7 +73,7 @@
   - 写 `@START_RECORD` → 回调拿到 `"START_RECORD"`
   - 省略不写 → 回调拿到原始音素序列
 
-### 2.2 中文唤醒词与命令词配置（`ppinyin` 格式）
+### 2.3 中文唤醒词与命令词配置（`ppinyin` 格式）
 
 中文采用 Sherpa-ONNX 规定的 **`ppinyin` 格式**，即每个汉字拆分为“声母 + 带声调韵母”，空格隔开，且拆分后的每一项都必须存在于 `kws/tokens.txt` 的第 1 列中。获取拼音序列有 3 种方式：
 
@@ -101,7 +122,7 @@ for word in ["你好安全帽", "开始录像", "结束录像", "拍照", "紧�
 3. **零声母字**：直接写带调韵母（如 `安` → `ān`，`二` → `èr`）。
 4. **轻声字**：不标声调（如 `的` → `d e`）。
 
-### 2.3 英文与中英混合配置（CMUdict ARPAbet 格式）
+### 2.4 英文与中英混合配置（CMUdict ARPAbet 格式）
 
 英文词和中文词写在同一个词表文件中，前缀音素使用 `kws/tokens.txt` 第 4–72 行的 **全大写 CMUdict ARPAbet 音素**（元音末尾必须带有重音数字 `0 / 1 / 2`）。
 
@@ -133,19 +154,19 @@ n ǐ h ǎo K AE1 M ER0 AH0 @你好Camera
       print(f"{' '.join(phones)} @{tag}")
   ```
 
-### 2.4 注意事项与动态热更新
+### 2.5 注意事项与动态热更新
 
-1. **音素必须匹配词表**：按空格拆分后的每一个音素，都必须出现在 `kws/tokens.txt` 第 1 列中。
-2. **英文音素大小写与重音**：必须全大写，且元音必须带重音数字 `0 / 1 / 2`（例如 `AE1`、`ER0`，不能写成 `AE` 或小写 `ae1`）。
-3. **`@展示标签` 不可含空格**：英文多词标签请用下划线连接（如 `@START_RECORDING`），否则解析会出错。
+1. **音素必须匹配词表**：按空格拆分后的每一个音素，都必须出现在 `kws/tokens.txt` 第 1 列中（直接传中文或英文时由 SDK 自动保证）。
+2. **英文音素大小写与重音**：手写英文原始音素时必须全大写，且元音必须带重音数字 `0 / 1 / 2`（例如 `AE1`、`ER0`）。
+3. **`@展示标签` 不可含空格**：英文多词标签请用下划线连接（如 `@START_RECORDING`），省略 `@标签` 时 SDK 会自动将空格替换为 `_` 生成标签。
 4. **控制词长防误唤醒**：建议中文使用 **3~5 字**、英文至少 **2~3 个音节**，尽量避免极短词在户外风噪下误触发。
 5. **参数微调**：误唤醒多时提高 `#触发阈值`（如 `0.30` ~ `0.40`）；不灵敏时降低 `#触发阈值`（如 `0.20`）或提高 `:加权分`（如 `1.8` ~ `2.2`）。
-6. **独立动态热更新**：无需重新打包或重启引擎，运行时可随时分别替换唤醒词与命令词（若新规则有拼写错误会返回 `false` 并保留原有词表）：
+6. **独立动态热更新**：无需重新打包或重启引擎，运行时可随时分别替换唤醒词与命令词（若规则无法解析或格式有误会返回 `false` 并保留原有词表）：
    ```java
-   SpeechEngine.getInstance().updateWakeupKeywords("n ǐ h ǎo ān q uán m ào @你好安全帽");
+   SpeechEngine.getInstance().updateWakeupKeywords("你好安全帽\nhey camera @HEY_CAMERA");
    SpeechEngine.getInstance().updateCommandKeywords(
-           "k āi sh ǐ l ù x iàng :1.8 #0.30 @开始录像\n"
-         + "j ié sh ù l ù x iàng :1.8 #0.30 @结束录像");
+           "开始录像 :1.8 #0.30\n"
+         + "结束录像 :1.8 #0.30");
    ```
 
 ---

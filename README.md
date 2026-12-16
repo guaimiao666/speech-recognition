@@ -9,7 +9,7 @@
 - **三种工作模式按需裁剪**：支持 `WAKEUP_AND_ASR`（唤醒 + 识别，默认）、`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）以及 `ASR_ONLY`（仅语音识别，不加载唤醒词流，支持持续监听或单次识别）。
 - **极致轻量化与低内存**：内置模型总体积约 **5.5 MB**（`KWS zh-en-3M` ~5.2 MB + `TEN-VAD` ~324 KB），运行时峰值内存约 **30 MB RAM**，单句命令解码耗时仅几十毫秒。
 - **双词表隔离与独立热更新**：唤醒词流与命令词流共用同一 KWS 模型并由 `OnlineStream` 彻底隔离，支持运行时分别调用 `updateWakeupKeywords(...)` / `updateCommandKeywords(...)` 毫秒级热更新，无需重启引擎。
-- **中英双语免训练自定义**：中文采用 `ppinyin` 声母+带调韵母格式，英文采用 CMUdict ARPAbet 音素格式，支持 `@展示标签` 自定义返回文本。
+- **中英直传免手写音素**：内置离线中文单字/多音词组表与 CMUdict 英文发音词典（含 OOV 规则回退），直接传入中文、英文、中英混合或数字拼音即可自动转写，同时 100% 兼容原始 `ppinyin` / ARPAbet 音素格式与 `@展示标签`。
 - **防麦克风冲突 & 离线音频识别**：支持 SDK 内部录音（`INTERNAL_MIC`）与外部音频推流（`EXTERNAL_PCM`，通过 `feedPcm16` / `feedPcmShort` / `feedPcmFloat` 对接业务音频流），并支持 `recognizePcmAsync` / `recognizeWavFileAsync` 一次性离线识别。
 - **零侵入易集成**：`:libspeech` 零 AndroidX / Support Library 依赖，纯 Java 8 实现，可直接源码引用或编译导出独立 `libspeech.aar`。
 
@@ -151,17 +151,18 @@ SpeechEngine.getInstance().initAsync(
         });
 ```
 
-### 4. 运行时独立热更新唤醒词 / 命令词
+### 4. 运行时独立热更新唤醒词 / 命令词（支持直接传中英文）
 
 ```java
-// 仅更新唤醒词（多条使用 \n 或 / 分隔）
+// 仅更新唤醒词（直接传中文 / 英文，多条使用 \n 或 / 分隔）
 SpeechEngine.getInstance().updateWakeupKeywords(
-        "n ǐ h ǎo ān q uán m ào @你好安全帽");
+        "你好安全帽\nhey camera @HEY_CAMERA");
 
-// 仅更新命令词
+// 仅更新命令词（支持可选加权/阈值、同义词 @标签，或数字拼音指定冷门多音字）
 SpeechEngine.getInstance().updateCommandKeywords(
-        "k āi sh ǐ l ù x iàng :1.8 #0.30 @开始录像\n"
-      + "p āi zh ào :1.5 #0.35 @拍照");
+        "开始录像 :1.8 #0.30\n"
+      + "拍张照片 :1.5 #0.35 @拍照\n"
+      + "chong2 qing4 @重庆");
 ```
 
 ---

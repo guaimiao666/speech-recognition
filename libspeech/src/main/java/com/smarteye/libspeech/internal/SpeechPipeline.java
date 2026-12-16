@@ -312,6 +312,13 @@ public final class SpeechPipeline {
         return kwsEngine.updateCommandKeywords(inlineKeywords);
     }
 
+    public String convertKeywords(String rawKeywords) {
+        if (!isInitialized()) {
+            return "";
+        }
+        return kwsEngine.convertKeywords(rawKeywords);
+    }
+
     public void recognizePcmAsync(byte[] pcm16Le, int length, int sampleRate) {
         if (!isInitialized()) {
             dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");

@@ -35,6 +35,7 @@ public final class KwsEngine {
     private KeywordSpotter spotter;
     private OnlineStream wakeupStream;
     private String commandKeywords;
+    private KeywordConverter keywordConverter;
     private boolean wakeupEnabled;
     private boolean asrEnabled;
 
@@ -48,6 +49,7 @@ public final class KwsEngine {
         boolean enableAsr = config.isAsrEnabled();
         boolean useAssets = config.getModelSource() == ModelSource.ASSETS;
         AssetManager assetManager = appContext.getAssets();
+        KeywordConverter converter = KeywordConverter.forConfig(assetManager, config);
 
         String initialWakeup = enableWakeup ? loadKeywords(
                 useAssets,
@@ -60,11 +62,17 @@ public final class KwsEngine {
                 config.getInlineCommandKeywords(),
                 config.getCommandKeywordsFilePath()) : "";
 
-        if (enableWakeup && initialWakeup.isEmpty()) {
-            throw new IllegalArgumentException("Wakeup keywords must not be empty");
+        if (enableWakeup) {
+            initialWakeup = converter.convertKeywords(initialWakeup);
+            if (initialWakeup.isEmpty()) {
+                throw new IllegalArgumentException("Wakeup keywords must not be empty");
+            }
         }
-        if (enableAsr && initialCommand.isEmpty()) {
-            throw new IllegalArgumentException("Command keywords must not be empty");
+        if (enableAsr) {
+            initialCommand = converter.convertKeywords(initialCommand);
+            if (initialCommand.isEmpty()) {
+                throw new IllegalArgumentException("Command keywords must not be empty");
+            }
         }
 
         // 传入 0 字节空文件作为底座，避免 CreateStream(keywords) 混入固定词导致词表无法完全替换
@@ -112,6 +120,7 @@ public final class KwsEngine {
             this.spotter = createdSpotter;
             this.wakeupStream = ws;
             this.commandKeywords = enableAsr ? initialCommand : null;
+            this.keywordConverter = converter;
             this.wakeupEnabled = enableWakeup;
             this.asrEnabled = enableAsr;
         } catch (Throwable t) {
@@ -178,8 +187,16 @@ public final class KwsEngine {
     }
 
     public synchronized boolean updateWakeupKeywords(String inlineKeywords) {
-        String normalized = normalizeKeywords(inlineKeywords);
-        if (!wakeupEnabled || spotter == null || normalized.isEmpty()) {
+        if (!wakeupEnabled || spotter == null || keywordConverter == null) {
+            return false;
+        }
+        String normalized;
+        try {
+            normalized = keywordConverter.convertKeywords(inlineKeywords);
+        } catch (Throwable t) {
+            return false;
+        }
+        if (normalized.isEmpty()) {
             return false;
         }
         OnlineStream next = spotter.createStream(normalized);
@@ -193,8 +210,16 @@ public final class KwsEngine {
     }
 
     public synchronized boolean updateCommandKeywords(String inlineKeywords) {
-        String normalized = normalizeKeywords(inlineKeywords);
-        if (!asrEnabled || spotter == null || normalized.isEmpty()) {
+        if (!asrEnabled || spotter == null || keywordConverter == null) {
+            return false;
+        }
+        String normalized;
+        try {
+            normalized = keywordConverter.convertKeywords(inlineKeywords);
+        } catch (Throwable t) {
+            return false;
+        }
+        if (normalized.isEmpty()) {
             return false;
         }
         if (!validateKeywordsStream(spotter, normalized)) {
@@ -202,6 +227,17 @@ public final class KwsEngine {
         }
         this.commandKeywords = normalized;
         return true;
+    }
+
+    public synchronized String convertKeywords(String rawKeywords) {
+        if (keywordConverter == null) {
+            return "";
+        }
+        try {
+            return keywordConverter.convertKeywords(rawKeywords);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     public synchronized void resetWakeup() {
@@ -214,6 +250,7 @@ public final class KwsEngine {
         safeReleaseStream(wakeupStream);
         wakeupStream = null;
         commandKeywords = null;
+        keywordConverter = null;
         wakeupEnabled = false;
         asrEnabled = false;
         if (spotter != null) {

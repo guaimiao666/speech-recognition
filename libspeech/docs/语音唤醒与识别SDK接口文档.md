@@ -11,6 +11,7 @@
 ### 核心特性
 - **三种工作模式按需裁剪**：支持 `WAKEUP_AND_ASR`（唤醒 + 识别，默认）、`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）以及 `ASR_ONLY`（仅语音识别，不加载唤醒词流，支持持续监听识别或单次识别）。
 - **极致轻量化与低内存**：模型总体积约 **5.5 MB**（移除 78 MB Paraformer 大模型），运行时峰值内存约 **30 MB**，单句命令解码耗时仅**几十毫秒**。
+- **中英直传自动转写（免手写音素）**：内置轻量离线中文 `ppinyin` 词库（单字 + 8000+ 多音词组）与 CMUdict 英文发音词典（12 万+ 词条 + OOV 规则回退），传入中文、英文、中英混合或数字拼音即可自动转写，同时 100% 兼容原有手写音素格式。
 - **双词表彻底隔离 & 独立热更新**：唤醒词（默认 `你好安全帽`）与命令词（默认 `开始录像`、`结束录像`、`拍照`、`紧急报警`）互不干扰，支持运行时分别调用 `updateWakeupKeywords(...)` / `updateCommandKeywords(...)` 毫秒级热更新。
 - **零配置开箱即用**：模型与默认词表已内置在 `libspeech/src/main/assets/speech_models/`，零 AndroidX / Support Library 依赖，纯 Java 8 实现；配置文件仅启用 `arm64-v8a`（已预置 `armeabi-v7a` `.so` 库但默认不启用）。
 - **防麦克风冲突**：支持 SDK 内部录音（`INTERNAL_MIC`）与外部音频推流（`EXTERNAL_PCM`，对接 `AudioHelper`）。
@@ -86,8 +87,9 @@ stateDiagram-v2
 
 | 方法签名 | 说明 |
 | :--- | :--- |
-| `boolean updateWakeupKeywords(String inlineKeywords)` | 运行时热更新**唤醒词表**（多条用 `\n` 或 `/` 分隔），不影响命令词，失败时保留原词表并返回 `false` |
-| `boolean updateCommandKeywords(String inlineKeywords)` | 运行时热更新**命令词表**（多条用 `\n` 或 `/` 分隔），不影响唤醒词，失败时保留原词表并返回 `false` |
+| `boolean updateWakeupKeywords(String inlineKeywords)` | 运行时热更新**唤醒词表**（支持直接传中文、英文、中英混合、数字拼音或原始音素，多条用 `\n` 或 `/` 分隔），不影响命令词，失败时保留原词表并返回 `false` |
+| `boolean updateCommandKeywords(String inlineKeywords)` | 运行时热更新**命令词表**（支持直接传中文、英文、中英混合、数字拼音或原始音素，多条用 `\n` 或 `/` 分隔），不影响唤醒词，失败时保留原词表并返回 `false` |
+| `String convertKeywords(String rawKeywords)` | 将中文、英文或数字拼音词组转换为底层 KWS 音素规则（用于调试或预览；失败或未初始化返回 `""`） |
 | `void recognizePcmAsync(byte[] pcm16Le, int length, int sampleRate)` | 对完整 PCM16 字节缓冲执行一次性异步命令词匹配，结果通过 `onAsrResult` 返回 |
 | `void recognizeWavFileAsync(String wavFilePath)` | 对本地标准 16-bit PCM WAV 文件执行一次性异步命令词匹配（自动单声道化与 16kHz 重采样） |
 
@@ -158,7 +160,7 @@ stateDiagram-v2
 ### 5.3 `KeywordFormatter`
 - `KeywordFormatter.joinKeywords(List<String>)` / `toInlineFormat(List<String>)`：拼接多条唤醒词或命令词规则。
 - `KeywordFormatter.formatRule(phrase, boostingScore, threshold, displayTag)`：生成带加权和阈值的单条规则。
-  > **注意**：`phrase` 必须为空格分隔的音素序列（中文使用 `ppinyin` 声母+带调韵母，英文使用全大写带重音号 ARPAbet 音素，均需存在于 `kws/tokens.txt`）；`displayTag` 不可包含空格（多词建议用下划线连接）。详细的中文拼音与英文音素转换方法见 [Android项目集成指南.md](./Android项目集成指南.md#2-自定义唤醒词与命令词)。
+  > **说明**：`phrase` 可直接传入中文（如 `"开始录像"`）、英文（如 `"hey camera"`）、数字拼音（如 `"chong2 qing4"`）或手工 `ppinyin`/ARPAbet 音素；`displayTag` 不可包含空格（未指定时 SDK 会自动生成 `@标签`）。详细转写规则见 [Android项目集成指南.md](./Android项目集成指南.md#2-自定义唤醒词与命令词)。
 
 ---
 
@@ -227,24 +229,19 @@ SpeechEngine.getInstance().triggerAsrOnce();
 SpeechEngine.getInstance().stopListeningAndRecognize();
 ```
 
-### 场景 4：运行时独立热更新唤醒词与命令词（无需重启）
+### 场景 4：运行时独立热更新唤醒词与命令词（支持直接传中英文，无需重启）
 
 ```java
-// 1. 单独热更新唤醒词（中英混合）
-String newWakeup = KeywordFormatter.toInlineFormat(Arrays.asList(
-        KeywordFormatter.formatRule("n ǐ h ǎo ān q uán m ào", 1.5f, 0.25f, "你好安全帽"),
-        KeywordFormatter.formatRule("HH EY1 K AE1 M ER0 AH0", 1.5f, 0.25f, "HEY_CAMERA")
-));
-boolean wakeupOk = SpeechEngine.getInstance().updateWakeupKeywords(newWakeup);
+// 1. 单独热更新唤醒词（直接传中文 / 英文，自动转写并生成 @标签）
+boolean wakeupOk = SpeechEngine.getInstance().updateWakeupKeywords(
+        "你好安全帽\nhey camera @HEY_CAMERA");
 
-// 2. 单独热更新命令词（例如切换场景菜单）
-String newCommands = KeywordFormatter.toInlineFormat(Arrays.asList(
-        KeywordFormatter.formatRule("k āi sh ǐ l ù x iàng", 1.8f, 0.30f, "开始录像"),
-        KeywordFormatter.formatRule("j ié sh ù l ù x iàng", 1.8f, 0.30f, "结束录像"),
-        KeywordFormatter.formatRule("p āi zh ào", 1.5f, 0.35f, "拍照"),
-        KeywordFormatter.formatRule("j ǐn j í b ào j ǐng", 2.0f, 0.35f, "紧急报警")
-));
-boolean cmdOk = SpeechEngine.getInstance().updateCommandKeywords(newCommands);
+// 2. 单独热更新命令词（支持直接传中文 + 可选加权/阈值，或数字拼音指定冷门多音字）
+boolean cmdOk = SpeechEngine.getInstance().updateCommandKeywords(
+        "开始录像 :1.8 #0.30\n"
+      + "结束录像 :1.8 #0.30\n"
+      + "拍张照片 :1.5 #0.35 @拍照\n"
+      + "chong2 qing4 @重庆");
 ```
 
 ### 场景 5：仅使用语音唤醒（`WAKEUP_ONLY`）

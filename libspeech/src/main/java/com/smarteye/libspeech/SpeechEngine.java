@@ -129,14 +129,19 @@ public final class SpeechEngine {
         pipeline.feedFloat(samples, sampleRate);
     }
 
-    /** 运行时热更新唤醒词（多条用 \n 或 / 分隔），返回是否成功。 */
+    /** 运行时热更新唤醒词（支持直接传中文、英文、中英混合、数字拼音或原始音素，多条用 \n 或 / 分隔），返回是否成功。 */
     public boolean updateWakeupKeywords(String inlineKeywords) {
         return pipeline.updateWakeupKeywords(inlineKeywords);
     }
 
-    /** 运行时热更新命令词（多条用 \n 或 / 分隔），返回是否成功。 */
+    /** 运行时热更新命令词（支持直接传中文、英文、中英混合、数字拼音或原始音素，多条用 \n 或 / 分隔），返回是否成功。 */
     public boolean updateCommandKeywords(String inlineKeywords) {
         return pipeline.updateCommandKeywords(inlineKeywords);
+    }
+
+    /** 将中文、英文或数字拼音词组转换为底层 KWS 音素规则（失败或未初始化返回空字符串）。 */
+    public String convertKeywords(String rawKeywords) {
+        return pipeline.convertKeywords(rawKeywords);
     }
 
     public void recognizePcmAsync(byte[] pcm16Le, int length, int sampleRate) {
