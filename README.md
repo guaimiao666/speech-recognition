@@ -1,19 +1,176 @@
 # SpeechRecognition
 
-面向低算力 Android 设备（如执法记录仪、智能安全帽、嵌入式 ARM 终端）的纯离线语音唤醒与固定命令词识别项目，包含开箱即用的 `:libspeech` SDK 模块与 `:app` 测试 Demo。
+面向低算力 Android 设备（如执法记录仪、智能安全帽、嵌入式 ARM 终端）的**纯离线、开箱即用、中英双语**语音唤醒与固定命令词识别项目，底层基于开源可商用的 **Sherpa-ONNX v2.0.4**（Apache 2.0 协议），包含可独立打包集成的 `:libspeech` SDK 模块与 `:app` 测试 Demo。
+
+---
+
+## 核心特性
+
+- **三种工作模式按需裁剪**：支持 `WAKEUP_AND_ASR`（唤醒 + 识别，默认）、`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）以及 `ASR_ONLY`（仅语音识别，不加载唤醒词流，支持持续监听或单次识别）。
+- **极致轻量化与低内存**：内置模型总体积约 **5.5 MB**（`KWS zh-en-3M` ~5.2 MB + `TEN-VAD` ~324 KB），运行时峰值内存约 **30 MB RAM**，单句命令解码耗时仅几十毫秒。
+- **双词表隔离与独立热更新**：唤醒词流与命令词流共用同一 KWS 模型并由 `OnlineStream` 彻底隔离，支持运行时分别调用 `updateWakeupKeywords(...)` / `updateCommandKeywords(...)` 毫秒级热更新，无需重启引擎。
+- **中英双语免训练自定义**：中文采用 `ppinyin` 声母+带调韵母格式，英文采用 CMUdict ARPAbet 音素格式，支持 `@展示标签` 自定义返回文本。
+- **防麦克风冲突 & 离线音频识别**：支持 SDK 内部录音（`INTERNAL_MIC`）与外部音频推流（`EXTERNAL_PCM`，通过 `feedPcm16` / `feedPcmShort` / `feedPcmFloat` 对接业务音频流），并支持 `recognizePcmAsync` / `recognizeWavFileAsync` 一次性离线识别。
+- **零侵入易集成**：`:libspeech` 零 AndroidX / Support Library 依赖，纯 Java 8 实现，可直接源码引用或编译导出独立 `libspeech.aar`。
+
+---
+
+## 工作模式对比（`SpeechWorkMode`）
+
+| 工作模式 | 加载组件 | 行为说明 | 推荐配置与启动方式 |
+| :--- | :--- | :--- | :--- |
+| `WAKEUP_AND_ASR`（默认） | KWS 唤醒流 + 命令词 + TEN-VAD | 待机监听唤醒词，命中后回调 `onWakeup` 并自动进入 `LISTENING` 听取命令词 | `SpeechConfig.createDefault()` + `engine.start()` / `startWakeup()` |
+| `WAKEUP_ONLY` | 仅 KWS 唤醒流 | 跳过命令词表与 TEN-VAD 加载；唤醒命中后仅回调 `onWakeup`，不进入识别状态 | `SpeechConfig.createWakeupOnly()` + `engine.start()` / `startWakeup()` |
+| `ASR_ONLY` | 仅 KWS 命令词 + TEN-VAD | 跳过唤醒词流加载；支持持续监听识别或单次按键/离线音频识别 | `SpeechConfig.createAsrOnly()` + `engine.start()` / `startAsr()` / `triggerAsrOnce()` |
+
+---
 
 ## 工程结构
 
-- `:libspeech`：基于 Sherpa-ONNX v2.0.4 的纯离线语音引擎模块（内置 `KWS zh-en-3M` ~5.2 MB + `TEN-VAD` ~324 KB，零 AndroidX/Support 依赖，Java 8）
-- `:app`：离线语音唤醒、固定命令词识别与运行时热更新测试 Demo
+```text
+SpeechRecognition/
+├── app/                                  # 语音唤醒、命令词识别与热更新测试 Demo
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── java/com/smarteye/speechdemo/
+│       │   └── MainActivity.java         # Demo 主界面（状态机、热更新、日志演示）
+│       └── res/                          # 布局与主题资源
+├── libspeech/                            # 离线语音唤醒与识别 SDK 模块
+│   ├── build.gradle                      # 自动拷贝 release 产物至 libspeech.aar
+│   ├── consumer-rules.pro                # 混淆保留规则
+│   ├── docs/                             # SDK 接口文档与集成指南
+│   ├── libs/sherpa-onnx-api-2.0.4.jar    # Sherpa-ONNX Java API
+│   └── src/
+│       ├── main/
+│       │   ├── assets/speech_models/     # 内置模型与默认词表（kws/、vad/）
+│       │   ├── java/com/smarteye/libspeech/
+│       │   │   ├── SpeechEngine.java     # 核心入口（单例 / 多实例）
+│       │   │   ├── SpeechConfig.java     # 配置与 Builder（含 createWakeupOnly / createAsrOnly）
+│       │   │   ├── SpeechWorkMode.java   # 工作模式枚举（WAKEUP_AND_ASR / WAKEUP_ONLY / ASR_ONLY）
+│       │   │   ├── SpeechCallback.java   # 回调接口（含 SimpleSpeechCallback）
+│       │   │   ├── SpeechState.java      # 状态枚举（UNINITIALIZED/IDLE/WAKEUP_STANDBY/LISTENING/RECOGNIZING/RELEASED）
+│       │   │   ├── SpeechErrorCode.java  # 错误码常量
+│       │   │   ├── AudioInputMode.java   # 音频输入模式（INTERNAL_MIC / EXTERNAL_PCM）
+│       │   │   ├── ModelSource.java      # 模型来源（ASSETS / FILE_PATH）
+│       │   │   ├── WakeupResult.java     # 唤醒结果
+│       │   │   ├── AsrResult.java        # 命令词识别结果
+│       │   │   ├── internal/             # KwsEngine、VadEngine、SpeechPipeline、AudioRecorderLoop、PcmConverter
+│       │   │   └── util/KeywordFormatter.java
+│       │   └── jniLibs/                  # arm64-v8a & armeabi-v7a 原生 .so 库
+│       └── test/                         # JUnit 4 单元测试（配置、词表、音频转换、模式裁剪）
+├── build.gradle
+├── config.gradle                         # compileSdk=30, minSdk=21, targetSdk=30
+├── settings.gradle
+└── LICENSE                               # Apache License 2.0
+```
+
+---
 
 ## 内置模型与默认词表
 
-- **唤醒词（`wakeup_keywords.txt`）**：`你好安全帽`
-- **命令词（`command_keywords.txt`）**：`开始录像`、`结束录像`、`拍照`、`紧急报警`
-- 支持通过 `SpeechEngine.updateWakeupKeywords(...)` 与 `SpeechEngine.updateCommandKeywords(...)` 在运行时各自独立热更新词表
+模型已全部打包在 `libspeech/src/main/assets/speech_models/` 中，安装即可离线运行：
 
-## 构建与测试
+| 组件 | 内置模型 / 文件 | 位置（`assets/speech_models/`） | 体积 |
+| :--- | :--- | :--- | :---: |
+| **唤醒与命令词 (KWS)** | `sherpa-onnx-kws-zipformer-zh-en-3M` | `kws/encoder.int8.onnx`、`decoder.onnx`、`joiner.int8.onnx`、`tokens.txt`、`empty_keywords.txt` | ~5.2 MB |
+| **端点检测 (VAD)** | `ten-vad.onnx` | `vad/ten-vad.onnx` | ~324 KB |
+
+- **默认唤醒词（`kws/wakeup_keywords.txt`）**：`你好安全帽`
+- **默认命令词（`kws/command_keywords.txt`）**：`开始录像`、`结束录像`、`拍照`、`紧急报警`
+
+---
+
+## 快速开始
+
+### 1. 唤醒 + 命令词识别（默认 `WAKEUP_AND_ASR`）
+
+```java
+SpeechEngine.getInstance().initAsync(
+        this,
+        SpeechConfig.createDefault(),
+        new SpeechCallback.SimpleSpeechCallback() {
+            @Override
+            public void onWakeup(WakeupResult result) {
+                Log.i("Speech", "唤醒命中: " + result.getKeyword());
+            }
+
+            @Override
+            public void onAsrResult(AsrResult result) {
+                if (!result.isEmpty()) {
+                    Log.i("Speech", "命中命令: " + result.getText());
+                }
+            }
+        },
+        success -> {
+            if (success) {
+                SpeechEngine.getInstance().start();
+            }
+        });
+```
+
+### 2. 仅使用语音唤醒（`WAKEUP_ONLY`）
+
+```java
+SpeechEngine.getInstance().initAsync(
+        this,
+        SpeechConfig.createWakeupOnly(),
+        new SpeechCallback.SimpleSpeechCallback() {
+            @Override
+            public void onWakeup(WakeupResult result) {
+                Log.i("Speech", "仅唤醒命中: " + result.getKeyword());
+            }
+        },
+        success -> {
+            if (success) {
+                SpeechEngine.getInstance().start();
+            }
+        });
+```
+
+### 3. 仅使用语音识别（`ASR_ONLY`）
+
+```java
+SpeechEngine.getInstance().initAsync(
+        this,
+        SpeechConfig.createAsrOnly(),
+        new SpeechCallback.SimpleSpeechCallback() {
+            @Override
+            public void onAsrResult(AsrResult result) {
+                if (!result.isEmpty()) {
+                    Log.i("Speech", "识别命令: " + result.getText());
+                }
+            }
+        },
+        success -> {
+            if (success) {
+                // 持续监听识别（说话结束自动解码并继续监听）：
+                SpeechEngine.getInstance().start();
+                // 或按需在按键触发时调用单次识别：
+                // SpeechEngine.getInstance().triggerAsrOnce();
+            }
+        });
+```
+
+### 4. 运行时独立热更新唤醒词 / 命令词
+
+```java
+// 仅更新唤醒词（多条使用 \n 或 / 分隔）
+SpeechEngine.getInstance().updateWakeupKeywords(
+        "n ǐ h ǎo ān q uán m ào @你好安全帽");
+
+// 仅更新命令词
+SpeechEngine.getInstance().updateCommandKeywords(
+        "k āi sh ǐ l ù x iàng :1.8 #0.30 @开始录像\n"
+      + "p āi zh ào :1.5 #0.35 @拍照");
+```
+
+---
+
+## 环境要求与构建测试
+
+- **运行环境**：Android 5.0（API 21）及以上
+- **编译环境**：JDK 8、Android SDK（配置 `ANDROID_HOME` 或在根目录创建 `local.properties` 指定 `sdk.dir`）
+- **CPU 架构**：默认配置启用 `arm64-v8a`；`libspeech/src/main/jniLibs/armeabi-v7a/` 已预置 32 位 `.so` 库，如需兼容 32 位设备可在 `abiFilters` 中追加 `'armeabi-v7a'`
 
 ```bash
 # 运行 :libspeech 单元测试
@@ -22,13 +179,19 @@
 # 编译测试 Demo APK
 ./gradlew :app:assembleDebug
 
-# 打包独立集成用的 libspeech.aar
+# 打包独立集成用的 AAR（输出路径：libspeech/build/outputs/aar/libspeech.aar）
 ./gradlew :libspeech:assembleRelease
 ```
 
-> 本地编译需配置 `ANDROID_HOME`（或创建 `local.properties` 指定 `sdk.dir`）与 JDK 8。默认配置启用 `arm64-v8a`（`armeabi-v7a` `.so` 库已预置在 `libspeech/src/main/jniLibs/armeabi-v7a/`）。
+---
 
-## 文档
+## 详细文档
 
-- [SDK 接口文档](libspeech/docs/语音唤醒与识别SDK接口文档.md)
-- [Android 项目集成指南](libspeech/docs/Android项目集成指南.md)
+- [离线语音唤醒与固定命令词 SDK 接口文档](libspeech/docs/语音唤醒与识别SDK接口文档.md)
+- [Android 项目离线语音唤醒与固定命令词集成指南](libspeech/docs/Android项目集成指南.md)
+
+---
+
+## 开源协议
+
+本项目基于 [Apache License 2.0](LICENSE) 开源；底层语音推理引擎依赖 [Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx)（Apache License 2.0）。
