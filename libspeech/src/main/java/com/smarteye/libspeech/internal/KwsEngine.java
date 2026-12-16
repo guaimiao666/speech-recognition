@@ -35,6 +35,8 @@ public final class KwsEngine {
     private KeywordSpotter spotter;
     private OnlineStream wakeupStream;
     private String commandKeywords;
+    private boolean wakeupEnabled;
+    private boolean asrEnabled;
 
     public synchronized void init(Context appContext, SpeechConfig config) throws IOException {
         if (appContext == null || config == null) {
@@ -42,24 +44,26 @@ public final class KwsEngine {
         }
         release();
 
+        boolean enableWakeup = config.isWakeupEnabled();
+        boolean enableAsr = config.isAsrEnabled();
         boolean useAssets = config.getModelSource() == ModelSource.ASSETS;
         AssetManager assetManager = appContext.getAssets();
 
-        String initialWakeup = loadKeywords(
+        String initialWakeup = enableWakeup ? loadKeywords(
                 useAssets,
                 assetManager,
                 config.getInlineWakeupKeywords(),
-                config.getWakeupKeywordsFilePath());
-        String initialCommand = loadKeywords(
+                config.getWakeupKeywordsFilePath()) : "";
+        String initialCommand = enableAsr ? loadKeywords(
                 useAssets,
                 assetManager,
                 config.getInlineCommandKeywords(),
-                config.getCommandKeywordsFilePath());
+                config.getCommandKeywordsFilePath()) : "";
 
-        if (initialWakeup.isEmpty()) {
+        if (enableWakeup && initialWakeup.isEmpty()) {
             throw new IllegalArgumentException("Wakeup keywords must not be empty");
         }
-        if (initialCommand.isEmpty()) {
+        if (enableAsr && initialCommand.isEmpty()) {
             throw new IllegalArgumentException("Command keywords must not be empty");
         }
 
@@ -96,16 +100,20 @@ public final class KwsEngine {
         KeywordSpotter createdSpotter = new KeywordSpotter(useAssets ? assetManager : null, kwsConfig);
         OnlineStream ws = null;
         try {
-            ws = createdSpotter.createStream(initialWakeup);
-            if (ws == null || ws.getPtr() == 0L) {
-                throw new IllegalStateException("Invalid wakeup keywords syntax or tokens");
+            if (enableWakeup) {
+                ws = createdSpotter.createStream(initialWakeup);
+                if (ws == null || ws.getPtr() == 0L) {
+                    throw new IllegalStateException("Invalid wakeup keywords syntax or tokens");
+                }
             }
-            if (!validateKeywordsStream(createdSpotter, initialCommand)) {
+            if (enableAsr && !validateKeywordsStream(createdSpotter, initialCommand)) {
                 throw new IllegalStateException("Invalid command keywords syntax or tokens");
             }
             this.spotter = createdSpotter;
             this.wakeupStream = ws;
-            this.commandKeywords = initialCommand;
+            this.commandKeywords = enableAsr ? initialCommand : null;
+            this.wakeupEnabled = enableWakeup;
+            this.asrEnabled = enableAsr;
         } catch (Throwable t) {
             safeReleaseStream(ws);
             try {
@@ -171,7 +179,7 @@ public final class KwsEngine {
 
     public synchronized boolean updateWakeupKeywords(String inlineKeywords) {
         String normalized = normalizeKeywords(inlineKeywords);
-        if (spotter == null || normalized.isEmpty()) {
+        if (!wakeupEnabled || spotter == null || normalized.isEmpty()) {
             return false;
         }
         OnlineStream next = spotter.createStream(normalized);
@@ -186,7 +194,7 @@ public final class KwsEngine {
 
     public synchronized boolean updateCommandKeywords(String inlineKeywords) {
         String normalized = normalizeKeywords(inlineKeywords);
-        if (spotter == null || normalized.isEmpty()) {
+        if (!asrEnabled || spotter == null || normalized.isEmpty()) {
             return false;
         }
         if (!validateKeywordsStream(spotter, normalized)) {
@@ -206,6 +214,8 @@ public final class KwsEngine {
         safeReleaseStream(wakeupStream);
         wakeupStream = null;
         commandKeywords = null;
+        wakeupEnabled = false;
+        asrEnabled = false;
         if (spotter != null) {
             try {
                 spotter.release();

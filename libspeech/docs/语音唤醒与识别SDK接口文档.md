@@ -9,6 +9,7 @@
 - **端点检测 (VAD)**：`ten-vad.onnx`（约 324 KB）—— 极低功耗实时切分人声起止，配合超时判断实现完整交互状态机。
 
 ### 核心特性
+- **三种工作模式按需裁剪**：支持 `WAKEUP_AND_ASR`（唤醒 + 识别，默认）、`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）以及 `ASR_ONLY`（仅语音识别，不加载唤醒词流，支持持续监听识别或单次识别）。
 - **极致轻量化与低内存**：模型总体积约 **5.5 MB**（移除 78 MB Paraformer 大模型），运行时峰值内存约 **30 MB**，单句命令解码耗时仅**几十毫秒**。
 - **双词表彻底隔离 & 独立热更新**：唤醒词（默认 `你好安全帽`）与命令词（默认 `开始录像`、`结束录像`、`拍照`、`紧急报警`）互不干扰，支持运行时分别调用 `updateWakeupKeywords(...)` / `updateCommandKeywords(...)` 毫秒级热更新。
 - **零配置开箱即用**：模型与默认词表已内置在 `libspeech/src/main/assets/speech_models/`，零 AndroidX / Support Library 依赖，纯 Java 8 实现；配置文件仅启用 `arm64-v8a`（已预置 `armeabi-v7a` `.so` 库但默认不启用）。
@@ -22,15 +23,17 @@
 stateDiagram-v2
     [*] --> UNINITIALIZED
     UNINITIALIZED --> IDLE : init() / initAsync() 成功
-    IDLE --> WAKEUP_STANDBY : startWakeup()
-    IDLE --> LISTENING : triggerAsrOnce()
-    WAKEUP_STANDBY --> LISTENING : KWS 唤醒词流命中 (onWakeup)
-    WAKEUP_STANDBY --> IDLE : stopWakeup() / pause()
+    IDLE --> WAKEUP_STANDBY : start() [WAKEUP_AND_ASR / WAKEUP_ONLY] 或 startWakeup()
+    IDLE --> LISTENING : start() [ASR_ONLY] 或 startAsr() 或 triggerAsrOnce()
+    WAKEUP_STANDBY --> LISTENING : KWS 唤醒词流命中 (onWakeup) [WAKEUP_AND_ASR]
+    WAKEUP_STANDBY --> WAKEUP_STANDBY : 命中 onWakeup [WAKEUP_ONLY 且 autoResume=true]
+    WAKEUP_STANDBY --> IDLE : 命中 onWakeup [WAKEUP_ONLY 且 autoResume=false] / stop() / stopWakeup() / pause()
     LISTENING --> RECOGNIZING : TEN-VAD 检测到说完 / 达最大时长 / stopListeningAndRecognize()
-    LISTENING --> WAKEUP_STANDBY : 超时未说话 (onAsrTimeout) 且 autoResume=true
-    LISTENING --> IDLE : 超时未说话且 autoResume=false / stopWakeup()
-    RECOGNIZING --> WAKEUP_STANDBY : KWS 命令词流解码完成 (onAsrResult) 且 autoResume=true
-    RECOGNIZING --> IDLE : 解码完成且 autoResume=false
+    LISTENING --> WAKEUP_STANDBY : 超时未说话 (onAsrTimeout) [非持续识别] 且 autoResume=true
+    LISTENING --> IDLE : 超时未说话且 autoResume=false / stop() / stopAsr() / pause()
+    RECOGNIZING --> WAKEUP_STANDBY : 命令词解码完成 (onAsrResult) 且非持续识别且 autoResume=true
+    RECOGNIZING --> LISTENING : 命令词解码完成 [持续识别 startAsr] 且 autoResume=true
+    RECOGNIZING --> IDLE : 解码完成且 autoResume=false / stop() / pause()
     IDLE --> RELEASED : release()
     WAKEUP_STANDBY --> RELEASED : release()
     LISTENING --> RELEASED : release()
@@ -54,15 +57,20 @@ stateDiagram-v2
 | 方法签名 | 说明 |
 | :--- | :--- |
 | `static SpeechEngine getInstance()` | 获取全局单例 |
-| `boolean init(Context context, SpeechConfig config, SpeechCallback callback)` | 同步初始化引擎（加载 KWS 与 TEN-VAD 模型，建议在子线程调用） |
-| `void initAsync(Context context, SpeechConfig config, SpeechCallback callback, InitListener listener)` | **推荐**：异步初始化，默认配置传 `SpeechConfig.createDefault()` |
-| `boolean startWakeup()` | 启动待机语音唤醒监听（进入 `WAKEUP_STANDBY`） |
-| `void stopWakeup()` | 停止唤醒监听与内部录音，回到 `IDLE` |
+| `boolean init(Context context, SpeechConfig config, SpeechCallback callback)` | 同步初始化引擎（按 `workMode` 按需加载 KWS 与 TEN-VAD，建议在子线程调用） |
+| `void initAsync(Context context, SpeechConfig config, SpeechCallback callback, InitListener listener)` | **推荐**：异步初始化，默认配置传 `SpeechConfig.createDefault()`；仅唤醒传 `createWakeupOnly()`；仅识别传 `createAsrOnly()` |
+| `boolean start()` | **推荐**：按当前 `SpeechWorkMode` 自动启动待机唤醒（`WAKEUP_AND_ASR`/`WAKEUP_ONLY`）或持续语音识别（`ASR_ONLY`） |
+| `void stop()` | 停止当前监听（唤醒或持续识别）与内部录音，回到 `IDLE` |
+| `boolean startWakeup()` | 启动待机语音唤醒监听（进入 `WAKEUP_STANDBY`；`ASR_ONLY` 模式下不可用） |
+| `void stopWakeup()` | 停止监听与内部录音，回到 `IDLE` |
+| `boolean startAsr()` | 启动持续语音识别监听（跳过唤醒，直接由 TEN-VAD 连续切分说话并匹配命令词；`WAKEUP_ONLY` 模式下不可用） |
+| `void stopAsr()` | 停止持续语音识别监听与内部录音，回到 `IDLE` |
 | `void pause()` | 临时暂停监听（例如通话或对讲抢占麦克风时） |
-| `boolean resume()` | 从暂停状态恢复待机唤醒 |
-| `boolean triggerAsrOnce()` | 跳过唤醒词，直接进入 `LISTENING` 听取一条命令并匹配（适合按键触发） |
+| `boolean resume()` | 从暂停状态恢复先前工作模式下的监听 |
+| `boolean triggerAsrOnce()` | 跳过唤醒词，直接进入 `LISTENING` 听取单条命令并匹配（`WAKEUP_ONLY` 模式下不可用） |
 | `void stopListeningAndRecognize()` | 在 `LISTENING` 状态下手动结束录音，立即刷出 VAD 并解码命令词 |
 | `SpeechState getState()` | 获取当前状态 |
+| `SpeechWorkMode getWorkMode()` | 获取当前工作模式 |
 | `boolean isInitialized()` | 判断是否已初始化且未释放 |
 | `void release()` | 停止线程并彻底释放原生 ONNX 内存 |
 
@@ -89,11 +97,15 @@ stateDiagram-v2
 
 包名：`com.smarteye.libspeech.SpeechConfig`
 
-- **极简默认配置**：`SpeechConfig.createDefault()`（默认 `ModelSource.ASSETS`、`INTERNAL_MIC`，指向内置 `speech_models/` 全套模型与默认唤醒/命令词表）。
-- **自定义配置**：`new SpeechConfig.Builder()...build()`（`build()` 时自动校验合法性）。
+- **极简默认配置**：
+  - `SpeechConfig.createDefault()`：默认 `WAKEUP_AND_ASR`（唤醒 + 命令词识别）
+  - `SpeechConfig.createWakeupOnly()`：`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）
+  - `SpeechConfig.createAsrOnly()`：`ASR_ONLY`（仅语音识别，不加载唤醒词流）
+- **自定义配置**：`new SpeechConfig.Builder()...build()`（`build()` 时按 `workMode` 自动校验合法性）。
 
 | Builder 方法 | 说明 | 默认值 |
 | :--- | :--- | :--- |
+| `setWorkMode(SpeechWorkMode)` | 工作模式：`WAKEUP_AND_ASR`、`WAKEUP_ONLY` 或 `ASR_ONLY` | `WAKEUP_AND_ASR` |
 | `setModelSource(ModelSource)` | 模型来源：`ASSETS`（内置）或 `FILE_PATH`（外置文件） | `ASSETS` |
 | `setAudioInputMode(AudioInputMode)` | 音频输入：`INTERNAL_MIC` 或 `EXTERNAL_PCM` | `INTERNAL_MIC` |
 | `setKwsModelPaths(enc, dec, joiner, tokens)` | 自定义 KWS 模型与词表路径 | 内置 `speech_models/kws/*` |
@@ -112,7 +124,7 @@ stateDiagram-v2
 | `setVadMaxSpeechDuration(float)` | 单句最大说话时长（秒） | `15.0f` |
 | `setVadNumThreads(int)` | VAD 推理线程数 | `1` |
 | `setWakeupListenTimeoutMs(long)` | 唤醒后等待开口说话超时（毫秒，`>= 1000`） | `8000L` |
-| `setAutoResumeWakeupAfterAsr(boolean)` | 命令识别完成或超时后是否自动回到 `WAKEUP_STANDBY` | `true` |
+| `setAutoResumeWakeupAfterAsr(boolean)` | 唤醒/识别后是否自动继续：`WAKEUP_AND_ASR` 回到待机、`WAKEUP_ONLY` 保持唤醒、`ASR_ONLY` 持续监听 | `true` |
 | `setCallbackOnMainThread(boolean)` | 是否切回主线程回调 | `true` |
 | `setAudioSource(int)` | `INTERNAL_MIC` 下的 `MediaRecorder.AudioSource` | `VOICE_RECOGNITION` |
 | `setDebug(boolean)` | 是否输出调试日志 | `false` |
@@ -233,4 +245,46 @@ String newCommands = KeywordFormatter.toInlineFormat(Arrays.asList(
         KeywordFormatter.formatRule("j ǐn j í b ào j ǐng", 2.0f, 0.35f, "紧急报警")
 ));
 boolean cmdOk = SpeechEngine.getInstance().updateCommandKeywords(newCommands);
+```
+
+### 场景 5：仅使用语音唤醒（`WAKEUP_ONLY`）
+
+```java
+// 不加载 TEN-VAD 和命令词表，唤醒命中后仅触发 onWakeup，不进入识别状态
+SpeechEngine.getInstance().initAsync(
+        this,
+        SpeechConfig.createWakeupOnly(),
+        new SpeechCallback.SimpleSpeechCallback() {
+            @Override
+            public void onWakeup(WakeupResult result) {
+                Log.i("Speech", "仅唤醒命中: " + result.getKeyword());
+            }
+        },
+        success -> {
+            if (success) {
+                SpeechEngine.getInstance().start();
+            }
+        });
+```
+
+### 场景 6：仅使用语音识别（`ASR_ONLY`，支持持续监听与单次按键识别）
+
+```java
+// 不加载唤醒词流；调用 start()/startAsr() 持续监听说话并识别，或调用 triggerAsrOnce() 单次识别
+SpeechEngine.getInstance().initAsync(
+        this,
+        SpeechConfig.createAsrOnly(),
+        new SpeechCallback.SimpleSpeechCallback() {
+            @Override
+            public void onAsrResult(AsrResult result) {
+                if (!result.isEmpty()) {
+                    Log.i("Speech", "命中命令: " + result.getText());
+                }
+            }
+        },
+        success -> {
+            if (success) {
+                SpeechEngine.getInstance().start(); // 持续识别模式；若仅按键触发则按需调用 triggerAsrOnce()
+            }
+        });
 ```

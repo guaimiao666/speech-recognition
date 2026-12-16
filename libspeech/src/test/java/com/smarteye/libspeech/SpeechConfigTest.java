@@ -3,6 +3,7 @@ package com.smarteye.libspeech;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class SpeechConfigTest {
@@ -13,6 +14,9 @@ public class SpeechConfigTest {
 
         assertEquals(ModelSource.ASSETS, cfg.getModelSource());
         assertEquals(AudioInputMode.INTERNAL_MIC, cfg.getAudioInputMode());
+        assertEquals(SpeechWorkMode.WAKEUP_AND_ASR, cfg.getWorkMode());
+        assertTrue(cfg.isWakeupEnabled());
+        assertTrue(cfg.isAsrEnabled());
         assertEquals(SpeechConfig.DEFAULT_KWS_ENCODER, cfg.getKwsEncoderPath());
         assertEquals(SpeechConfig.DEFAULT_KWS_DECODER, cfg.getKwsDecoderPath());
         assertEquals(SpeechConfig.DEFAULT_KWS_JOINER, cfg.getKwsJoinerPath());
@@ -58,6 +62,82 @@ public class SpeechConfigTest {
         new SpeechConfig.Builder()
                 .setCommandKeywordsFilePath("")
                 .setInlineCommandKeywords("")
+                .build();
+    }
+
+    @Test
+    public void testCreateWakeupOnlyConfig() {
+        SpeechConfig cfg = SpeechConfig.createWakeupOnly();
+        assertEquals(SpeechWorkMode.WAKEUP_ONLY, cfg.getWorkMode());
+        assertTrue(cfg.isWakeupEnabled());
+        assertFalse(cfg.isAsrEnabled());
+    }
+
+    @Test
+    public void testCreateAsrOnlyConfig() {
+        SpeechConfig cfg = SpeechConfig.createAsrOnly();
+        assertEquals(SpeechWorkMode.ASR_ONLY, cfg.getWorkMode());
+        assertFalse(cfg.isWakeupEnabled());
+        assertTrue(cfg.isAsrEnabled());
+    }
+
+    @Test
+    public void testWakeupOnlyAllowsEmptyCommandKeywordsAndVadPath() {
+        SpeechConfig cfg = new SpeechConfig.Builder()
+                .setWorkMode(SpeechWorkMode.WAKEUP_ONLY)
+                .setCommandKeywordsFilePath("")
+                .setInlineCommandKeywords("")
+                .setVadModelPath("")
+                .build();
+
+        assertEquals(SpeechWorkMode.WAKEUP_ONLY, cfg.getWorkMode());
+        assertTrue(cfg.isWakeupEnabled());
+        assertFalse(cfg.isAsrEnabled());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testWakeupOnlyRequiresWakeupKeywords() {
+        new SpeechConfig.Builder()
+                .setWorkMode(SpeechWorkMode.WAKEUP_ONLY)
+                .setWakeupKeywordsFilePath("")
+                .setInlineWakeupKeywords("")
+                .build();
+    }
+
+    @Test
+    public void testAsrOnlyAllowsEmptyWakeupKeywords() {
+        SpeechConfig cfg = new SpeechConfig.Builder()
+                .setWorkMode(SpeechWorkMode.ASR_ONLY)
+                .setWakeupKeywordsFilePath("")
+                .setInlineWakeupKeywords("")
+                .build();
+
+        assertEquals(SpeechWorkMode.ASR_ONLY, cfg.getWorkMode());
+        assertFalse(cfg.isWakeupEnabled());
+        assertTrue(cfg.isAsrEnabled());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testAsrOnlyRequiresCommandKeywords() {
+        new SpeechConfig.Builder()
+                .setWorkMode(SpeechWorkMode.ASR_ONLY)
+                .setCommandKeywordsFilePath("")
+                .setInlineCommandKeywords("")
+                .build();
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testAsrOnlyRequiresVadModelPath() {
+        new SpeechConfig.Builder()
+                .setWorkMode(SpeechWorkMode.ASR_ONLY)
+                .setVadModelPath("")
+                .build();
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNullWorkModeThrows() {
+        new SpeechConfig.Builder()
+                .setWorkMode(null)
                 .build();
     }
 }

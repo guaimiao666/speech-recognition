@@ -15,6 +15,7 @@ import com.smarteye.libspeech.SpeechCallback;
 import com.smarteye.libspeech.SpeechConfig;
 import com.smarteye.libspeech.SpeechErrorCode;
 import com.smarteye.libspeech.SpeechState;
+import com.smarteye.libspeech.SpeechWorkMode;
 import com.smarteye.libspeech.WakeupResult;
 
 import java.io.File;
@@ -37,6 +38,7 @@ public final class SpeechPipeline {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ArrayBlockingQueue<float[]> audioQueue = new ArrayBlockingQueue<>(AUDIO_QUEUE_CAPACITY);
+    private final Object micLock = new Object();
 
     private final KwsEngine kwsEngine = new KwsEngine();
     private final VadEngine vadEngine = new VadEngine();
@@ -45,6 +47,8 @@ public final class SpeechPipeline {
     private volatile SpeechConfig config;
     private volatile SpeechCallback callback;
     private volatile boolean wakeupLoopEnabled = false;
+    private volatile boolean asrLoopEnabled = false;
+    private volatile boolean paused = false;
     private volatile boolean workerRunning = false;
 
     private final AtomicBoolean forceStopListenFlag = new AtomicBoolean(false);
@@ -99,16 +103,18 @@ public final class SpeechPipeline {
             return false;
         }
 
-        try {
-            vadEngine.init(appContext.getAssets(), cfg);
-        } catch (Throwable t) {
-            releaseInternal(false);
-            dispatchError(
-                    cb,
-                    cfg.isCallbackOnMainThread(),
-                    SpeechErrorCode.ERR_INIT_VAD_FAILED,
-                    "VAD init failed: " + t.getMessage());
-            return false;
+        if (cfg.isAsrEnabled()) {
+            try {
+                vadEngine.init(appContext.getAssets(), cfg);
+            } catch (Throwable t) {
+                releaseInternal(false);
+                dispatchError(
+                        cb,
+                        cfg.isCallbackOnMainThread(),
+                        SpeechErrorCode.ERR_INIT_VAD_FAILED,
+                        "VAD init failed: " + t.getMessage());
+                return false;
+            }
         }
 
         asyncExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -122,9 +128,40 @@ public final class SpeechPipeline {
         return true;
     }
 
+    public synchronized boolean start() {
+        if (!isInitialized()) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");
+            return false;
+        }
+        if (config.getWorkMode() == SpeechWorkMode.ASR_ONLY) {
+            return startAsr();
+        }
+        return startWakeup();
+    }
+
+    public synchronized void stop() {
+        if (!isInitialized()) {
+            return;
+        }
+        wakeupLoopEnabled = false;
+        asrLoopEnabled = false;
+        paused = false;
+        forceStopListenFlag.set(false);
+        speechStarted = false;
+        stopMicInternal();
+        audioQueue.clear();
+        kwsEngine.resetWakeup();
+        vadEngine.reset();
+        transitionState(SpeechState.IDLE);
+    }
+
     public synchronized boolean startWakeup() {
         if (!isInitialized()) {
             dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");
+            return false;
+        }
+        if (!config.isWakeupEnabled()) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Wakeup is disabled in ASR_ONLY mode");
             return false;
         }
         if (config.getAudioInputMode() == AudioInputMode.INTERNAL_MIC && !ensureMicStarted()) {
@@ -134,29 +171,61 @@ public final class SpeechPipeline {
         kwsEngine.resetWakeup();
         vadEngine.reset();
         forceStopListenFlag.set(false);
+        speechStarted = false;
+        paused = false;
+        asrLoopEnabled = false;
         wakeupLoopEnabled = true;
         transitionState(SpeechState.WAKEUP_STANDBY);
         return true;
     }
 
     public synchronized void stopWakeup() {
+        stop();
+    }
+
+    public synchronized boolean startAsr() {
         if (!isInitialized()) {
-            return;
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");
+            return false;
         }
-        wakeupLoopEnabled = false;
-        forceStopListenFlag.set(false);
-        stopMicInternal();
+        if (!config.isAsrEnabled()) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "ASR is disabled in WAKEUP_ONLY mode");
+            return false;
+        }
+        if (state == SpeechState.RECOGNIZING) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Already recognizing");
+            return false;
+        }
+        if (config.getAudioInputMode() == AudioInputMode.INTERNAL_MIC && !ensureMicStarted()) {
+            return false;
+        }
         audioQueue.clear();
-        kwsEngine.resetWakeup();
         vadEngine.reset();
-        transitionState(SpeechState.IDLE);
+        forceStopListenFlag.set(false);
+        paused = false;
+        wakeupLoopEnabled = false;
+        asrLoopEnabled = true;
+        listenStartElapsedMs = SystemClock.elapsedRealtime();
+        speechStartElapsedMs = 0L;
+        speechStarted = false;
+        transitionState(SpeechState.LISTENING);
+        return true;
+    }
+
+    public synchronized void stopAsr() {
+        stop();
     }
 
     public synchronized void pause() {
         if (!isInitialized()) {
             return;
         }
-        if (state == SpeechState.WAKEUP_STANDBY || state == SpeechState.LISTENING) {
+        if (state == SpeechState.WAKEUP_STANDBY
+                || state == SpeechState.LISTENING
+                || state == SpeechState.RECOGNIZING) {
+            paused = true;
+            forceStopListenFlag.set(false);
+            speechStarted = false;
             stopMicInternal();
             audioQueue.clear();
             kwsEngine.resetWakeup();
@@ -170,7 +239,14 @@ public final class SpeechPipeline {
             return false;
         }
         if (state == SpeechState.IDLE) {
-            return startWakeup();
+            paused = false;
+            if (asrLoopEnabled && config.isAsrEnabled()) {
+                return startAsr();
+            }
+            if (wakeupLoopEnabled && config.isWakeupEnabled()) {
+                return startWakeup();
+            }
+            return start();
         }
         return state == SpeechState.WAKEUP_STANDBY || state == SpeechState.LISTENING;
     }
@@ -180,6 +256,10 @@ public final class SpeechPipeline {
             dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");
             return false;
         }
+        if (!config.isAsrEnabled()) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "ASR is disabled in WAKEUP_ONLY mode");
+            return false;
+        }
         if (state == SpeechState.RECOGNIZING) {
             dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Already recognizing");
             return false;
@@ -187,6 +267,8 @@ public final class SpeechPipeline {
         if (config.getAudioInputMode() == AudioInputMode.INTERNAL_MIC && !ensureMicStarted()) {
             return false;
         }
+        paused = false;
+        asrLoopEnabled = false;
         audioQueue.clear();
         vadEngine.reset();
         forceStopListenFlag.set(false);
@@ -217,14 +299,14 @@ public final class SpeechPipeline {
     }
 
     public boolean updateWakeupKeywords(String inlineKeywords) {
-        if (!isInitialized()) {
+        if (!isInitialized() || !config.isWakeupEnabled()) {
             return false;
         }
         return kwsEngine.updateWakeupKeywords(inlineKeywords);
     }
 
     public boolean updateCommandKeywords(String inlineKeywords) {
-        if (!isInitialized()) {
+        if (!isInitialized() || !config.isAsrEnabled()) {
             return false;
         }
         return kwsEngine.updateCommandKeywords(inlineKeywords);
@@ -233,6 +315,10 @@ public final class SpeechPipeline {
     public void recognizePcmAsync(byte[] pcm16Le, int length, int sampleRate) {
         if (!isInitialized()) {
             dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");
+            return;
+        }
+        if (!config.isAsrEnabled()) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "ASR is disabled in WAKEUP_ONLY mode");
             return;
         }
         float[] floatSamples = PcmConverter.pcm16LeToFloat(pcm16Le, length);
@@ -244,6 +330,10 @@ public final class SpeechPipeline {
     public void recognizeWavFileAsync(String wavPath) {
         if (!isInitialized()) {
             dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "Engine is not initialized");
+            return;
+        }
+        if (!config.isAsrEnabled()) {
+            dispatchError(SpeechErrorCode.ERR_INVALID_STATE, "ASR is disabled in WAKEUP_ONLY mode");
             return;
         }
         ExecutorService exec = asyncExecutor;
@@ -282,6 +372,11 @@ public final class SpeechPipeline {
         return state;
     }
 
+    public SpeechWorkMode getWorkMode() {
+        SpeechConfig cfg = config;
+        return cfg == null ? null : cfg.getWorkMode();
+    }
+
     public boolean isInitialized() {
         SpeechState s = state;
         return s != SpeechState.UNINITIALIZED && s != SpeechState.RELEASED;
@@ -293,7 +388,10 @@ public final class SpeechPipeline {
 
     private void releaseInternal(boolean notifyReleased) {
         wakeupLoopEnabled = false;
+        asrLoopEnabled = false;
+        paused = false;
         forceStopListenFlag.set(false);
+        speechStarted = false;
         stopMicInternal();
         stopWorkerThread();
         audioQueue.clear();
@@ -310,36 +408,40 @@ public final class SpeechPipeline {
     }
 
     private boolean ensureMicStarted() {
-        if (recorderLoop != null && recorderLoop.isRunning()) {
-            return true;
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED) {
-            dispatchError(SpeechErrorCode.ERR_PERMISSION_DENIED, "RECORD_AUDIO permission not granted");
-            return false;
-        }
-        recorderLoop = new AudioRecorderLoop(config.getAudioSource(), new AudioRecorderLoop.FrameConsumer() {
-            @Override
-            public void onPcmFrame(short[] pcm, int readCount) {
-                SpeechState cur = state;
-                if (cur == SpeechState.WAKEUP_STANDBY || cur == SpeechState.LISTENING) {
-                    enqueueAudio(PcmConverter.shortToFloat(pcm, readCount));
+        synchronized (micLock) {
+            if (recorderLoop != null && recorderLoop.isRunning()) {
+                return true;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    && appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                dispatchError(SpeechErrorCode.ERR_PERMISSION_DENIED, "RECORD_AUDIO permission not granted");
+                return false;
+            }
+            recorderLoop = new AudioRecorderLoop(config.getAudioSource(), new AudioRecorderLoop.FrameConsumer() {
+                @Override
+                public void onPcmFrame(short[] pcm, int readCount) {
+                    SpeechState cur = state;
+                    if (cur == SpeechState.WAKEUP_STANDBY || cur == SpeechState.LISTENING) {
+                        enqueueAudio(PcmConverter.shortToFloat(pcm, readCount));
+                    }
                 }
-            }
 
-            @Override
-            public void onRecordError(int errorCode, String message) {
-                dispatchError(errorCode, message);
-            }
-        });
-        return recorderLoop.start();
+                @Override
+                public void onRecordError(int errorCode, String message) {
+                    dispatchError(errorCode, message);
+                }
+            });
+            return recorderLoop.start();
+        }
     }
 
     private void stopMicInternal() {
-        if (recorderLoop != null) {
-            recorderLoop.stop();
-            recorderLoop = null;
+        synchronized (micLock) {
+            if (recorderLoop != null) {
+                recorderLoop.stop();
+                recorderLoop = null;
+            }
         }
     }
 
@@ -361,7 +463,7 @@ public final class SpeechPipeline {
 
     private void stopWorkerThread() {
         workerRunning = false;
-        if (workerThread != null) {
+        if (workerThread != null && workerThread != Thread.currentThread()) {
             workerThread.interrupt();
             try {
                 workerThread.join(600);
@@ -404,6 +506,20 @@ public final class SpeechPipeline {
                 }
                 dispatchWakeup(wakeup);
                 audioQueue.clear();
+                if (!workerRunning || paused || state != SpeechState.WAKEUP_STANDBY) {
+                    return;
+                }
+                SpeechConfig cfg = config;
+                if (cfg != null && !cfg.isAsrEnabled()) {
+                    if (!cfg.isAutoResumeWakeupAfterAsr() || !wakeupLoopEnabled) {
+                        wakeupLoopEnabled = false;
+                        if (cfg.getAudioInputMode() == AudioInputMode.INTERNAL_MIC) {
+                            stopMicInternal();
+                        }
+                        transitionState(SpeechState.IDLE);
+                    }
+                    return;
+                }
                 vadEngine.reset();
                 forceStopListenFlag.set(false);
                 listenStartElapsedMs = SystemClock.elapsedRealtime();
@@ -444,10 +560,19 @@ public final class SpeechPipeline {
             long maxMs = (long) (config.getVadMaxSpeechDuration() * 1000f) + 1000L;
             if (now - speechStartElapsedMs >= maxMs) {
                 segment = vadEngine.flushAndPollAll();
+                if (segment == null || segment.length == 0) {
+                    speechStarted = false;
+                    speechStartElapsedMs = 0L;
+                    vadEngine.reset();
+                    if (!asrLoopEnabled) {
+                        finishListeningWithoutSpeech(true);
+                        return;
+                    }
+                }
             }
         }
 
-        if (segment == null && !speechStarted) {
+        if (segment == null && !speechStarted && !asrLoopEnabled) {
             if (now - listenStartElapsedMs >= config.getWakeupListenTimeoutMs()) {
                 finishListeningWithoutSpeech(true);
                 return;
@@ -500,33 +625,59 @@ public final class SpeechPipeline {
             return;
         }
         SpeechConfig cfg = config;
-        if (cfg != null && cfg.isAutoResumeWakeupAfterAsr() && wakeupLoopEnabled) {
+        if (paused || cfg == null) {
+            if (cfg != null && cfg.getAudioInputMode() == AudioInputMode.INTERNAL_MIC) {
+                stopMicInternal();
+            }
+            transitionState(SpeechState.IDLE);
+            return;
+        }
+        if (asrLoopEnabled && cfg.isAsrEnabled()) {
+            if (cfg.isAutoResumeWakeupAfterAsr()) {
+                listenStartElapsedMs = SystemClock.elapsedRealtime();
+                speechStartElapsedMs = 0L;
+                speechStarted = false;
+                forceStopListenFlag.set(false);
+                transitionState(SpeechState.LISTENING);
+            } else {
+                asrLoopEnabled = false;
+                if (cfg.getAudioInputMode() == AudioInputMode.INTERNAL_MIC) {
+                    stopMicInternal();
+                }
+                transitionState(SpeechState.IDLE);
+            }
+            return;
+        }
+        if (cfg.isAutoResumeWakeupAfterAsr() && wakeupLoopEnabled && cfg.isWakeupEnabled()) {
             transitionState(SpeechState.WAKEUP_STANDBY);
         } else {
-            if (cfg != null && cfg.getAudioInputMode() == AudioInputMode.INTERNAL_MIC && !wakeupLoopEnabled) {
+            if (cfg.getAudioInputMode() == AudioInputMode.INTERNAL_MIC && !wakeupLoopEnabled) {
                 stopMicInternal();
             }
             transitionState(SpeechState.IDLE);
         }
     }
 
-    private static List<String> checkMissingFiles(SpeechConfig cfg) {
+    static List<String> checkMissingFiles(SpeechConfig cfg) {
         List<String> missing = new ArrayList<>();
-        String[] paths = new String[] {
+        String[] kwsPaths = new String[] {
                 cfg.getKwsEncoderPath(),
                 cfg.getKwsDecoderPath(),
                 cfg.getKwsJoinerPath(),
-                cfg.getKwsTokensPath(),
-                cfg.getVadModelPath()
+                cfg.getKwsTokensPath()
         };
-        for (String p : paths) {
+        for (String p : kwsPaths) {
             checkFile(p, missing);
         }
-        if (cfg.getInlineWakeupKeywords() == null || cfg.getInlineWakeupKeywords().trim().isEmpty()) {
+        if (cfg.isWakeupEnabled()
+                && (cfg.getInlineWakeupKeywords() == null || cfg.getInlineWakeupKeywords().trim().isEmpty())) {
             checkFile(cfg.getWakeupKeywordsFilePath(), missing);
         }
-        if (cfg.getInlineCommandKeywords() == null || cfg.getInlineCommandKeywords().trim().isEmpty()) {
-            checkFile(cfg.getCommandKeywordsFilePath(), missing);
+        if (cfg.isAsrEnabled()) {
+            checkFile(cfg.getVadModelPath(), missing);
+            if (cfg.getInlineCommandKeywords() == null || cfg.getInlineCommandKeywords().trim().isEmpty()) {
+                checkFile(cfg.getCommandKeywordsFilePath(), missing);
+            }
         }
         return missing;
     }

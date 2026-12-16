@@ -18,6 +18,7 @@ public final class SpeechConfig {
 
     private final ModelSource modelSource;
     private final AudioInputMode audioInputMode;
+    private final SpeechWorkMode workMode;
 
     private final String kwsEncoderPath;
     private final String kwsDecoderPath;
@@ -48,6 +49,7 @@ public final class SpeechConfig {
     private SpeechConfig(Builder b) {
         this.modelSource = b.modelSource;
         this.audioInputMode = b.audioInputMode;
+        this.workMode = b.workMode;
         this.kwsEncoderPath = b.kwsEncoderPath;
         this.kwsDecoderPath = b.kwsDecoderPath;
         this.kwsJoinerPath = b.kwsJoinerPath;
@@ -73,9 +75,19 @@ public final class SpeechConfig {
         this.debug = b.debug;
     }
 
-    /** 创建默认开箱即用配置（加载内置 assets/speech_models）。 */
+    /** 创建默认开箱即用配置（加载内置 assets/speech_models，语音唤醒 + 命令词识别）。 */
     public static SpeechConfig createDefault() {
         return new Builder().build();
+    }
+
+    /** 创建仅语音唤醒配置（加载内置 assets/speech_models，不加载命令词与 TEN-VAD）。 */
+    public static SpeechConfig createWakeupOnly() {
+        return new Builder().setWorkMode(SpeechWorkMode.WAKEUP_ONLY).build();
+    }
+
+    /** 创建仅语音识别配置（加载内置 assets/speech_models，不加载唤醒词流）。 */
+    public static SpeechConfig createAsrOnly() {
+        return new Builder().setWorkMode(SpeechWorkMode.ASR_ONLY).build();
     }
 
     public ModelSource getModelSource() {
@@ -84,6 +96,18 @@ public final class SpeechConfig {
 
     public AudioInputMode getAudioInputMode() {
         return audioInputMode;
+    }
+
+    public SpeechWorkMode getWorkMode() {
+        return workMode;
+    }
+
+    public boolean isWakeupEnabled() {
+        return workMode.isWakeupEnabled();
+    }
+
+    public boolean isAsrEnabled() {
+        return workMode.isAsrEnabled();
     }
 
     public String getKwsEncoderPath() {
@@ -185,30 +209,40 @@ public final class SpeechConfig {
         if (audioInputMode == null) {
             throw new IllegalArgumentException("audioInputMode cannot be null");
         }
+        if (workMode == null) {
+            throw new IllegalArgumentException("workMode cannot be null");
+        }
         if (isBlank(kwsEncoderPath) || isBlank(kwsDecoderPath)
                 || isBlank(kwsJoinerPath) || isBlank(kwsTokensPath)) {
             throw new IllegalArgumentException("KWS model paths must not be empty");
         }
-        if (isBlank(wakeupKeywordsFilePath) && isBlank(inlineWakeupKeywords)) {
-            throw new IllegalArgumentException("wakeupKeywordsFilePath or inlineWakeupKeywords is required");
+        if (kwsNumThreads < 1) {
+            throw new IllegalArgumentException("kwsNumThreads must be >= 1");
         }
-        if (isBlank(commandKeywordsFilePath) && isBlank(inlineCommandKeywords)) {
-            throw new IllegalArgumentException("commandKeywordsFilePath or inlineCommandKeywords is required");
+        if (workMode.isWakeupEnabled()) {
+            if (isBlank(wakeupKeywordsFilePath) && isBlank(inlineWakeupKeywords)) {
+                throw new IllegalArgumentException("wakeupKeywordsFilePath or inlineWakeupKeywords is required");
+            }
         }
-        if (isBlank(vadModelPath)) {
-            throw new IllegalArgumentException("vadModelPath must not be empty");
-        }
-        if (kwsNumThreads < 1 || vadNumThreads < 1) {
-            throw new IllegalArgumentException("Thread counts must be >= 1");
-        }
-        if (vadThreshold <= 0f || vadThreshold >= 1f) {
-            throw new IllegalArgumentException("vadThreshold must be in (0, 1)");
-        }
-        if (vadMinSilenceDuration <= 0f || vadMinSpeechDuration <= 0f || vadMaxSpeechDuration <= 0f) {
-            throw new IllegalArgumentException("VAD durations must be > 0");
-        }
-        if (wakeupListenTimeoutMs < 1000L) {
-            throw new IllegalArgumentException("wakeupListenTimeoutMs must be >= 1000ms");
+        if (workMode.isAsrEnabled()) {
+            if (isBlank(commandKeywordsFilePath) && isBlank(inlineCommandKeywords)) {
+                throw new IllegalArgumentException("commandKeywordsFilePath or inlineCommandKeywords is required");
+            }
+            if (isBlank(vadModelPath)) {
+                throw new IllegalArgumentException("vadModelPath must not be empty");
+            }
+            if (vadNumThreads < 1) {
+                throw new IllegalArgumentException("vadNumThreads must be >= 1");
+            }
+            if (vadThreshold <= 0f || vadThreshold >= 1f) {
+                throw new IllegalArgumentException("vadThreshold must be in (0, 1)");
+            }
+            if (vadMinSilenceDuration <= 0f || vadMinSpeechDuration <= 0f || vadMaxSpeechDuration <= 0f) {
+                throw new IllegalArgumentException("VAD durations must be > 0");
+            }
+            if (wakeupListenTimeoutMs < 1000L) {
+                throw new IllegalArgumentException("wakeupListenTimeoutMs must be >= 1000ms");
+            }
         }
     }
 
@@ -219,6 +253,7 @@ public final class SpeechConfig {
     public static final class Builder {
         private ModelSource modelSource = ModelSource.ASSETS;
         private AudioInputMode audioInputMode = AudioInputMode.INTERNAL_MIC;
+        private SpeechWorkMode workMode = SpeechWorkMode.WAKEUP_AND_ASR;
 
         private String kwsEncoderPath = DEFAULT_KWS_ENCODER;
         private String kwsDecoderPath = DEFAULT_KWS_DECODER;
@@ -253,6 +288,11 @@ public final class SpeechConfig {
 
         public Builder setAudioInputMode(AudioInputMode audioInputMode) {
             this.audioInputMode = audioInputMode;
+            return this;
+        }
+
+        public Builder setWorkMode(SpeechWorkMode workMode) {
+            this.workMode = workMode;
             return this;
         }
 
@@ -343,6 +383,12 @@ public final class SpeechConfig {
             return this;
         }
 
+        /**
+         * 设置单轮识别或唤醒后的自动恢复行为：
+         * - {@link SpeechWorkMode#WAKEUP_AND_ASR}：识别完成或超时后是否自动回到 {@link SpeechState#WAKEUP_STANDBY}；
+         * - {@link SpeechWorkMode#WAKEUP_ONLY}：命中 {@code onWakeup} 后是否保持在 {@link SpeechState#WAKEUP_STANDBY} 继续待机唤醒；
+         * - {@link SpeechWorkMode#ASR_ONLY} / 持续识别模式：每次识别完成后是否自动保持在 {@link SpeechState#LISTENING} 继续下一轮识别。
+         */
         public Builder setAutoResumeWakeupAfterAsr(boolean autoResumeWakeupAfterAsr) {
             this.autoResumeWakeupAfterAsr = autoResumeWakeupAfterAsr;
             return this;

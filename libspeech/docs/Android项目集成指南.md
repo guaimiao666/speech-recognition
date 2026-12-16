@@ -160,11 +160,12 @@ n ǐ h ǎo K AE1 M ER0 AH0 @你好Camera
 - `AudioHelper.java` 已扩展零开销 PCM 回调 `OnPcmDataListener`
 - `SpeechAssistantManager.java` 已封装开箱即用业务入口
 
-在 `MainService` 或业务 Activity 中直接调用：
+在 `MainService` 或业务 Activity 中直接调用（默认 `WAKEUP_AND_ASR` 唤醒+识别，也可通过 `SpeechWorkMode` 切换为 `WAKEUP_ONLY` 仅唤醒或 `ASR_ONLY` 仅识别）：
 ```java
 SpeechAssistantManager.getInstance().initAndStart(
         getApplicationContext(),
         true,  // true=复用 AudioHelper 防麦克风冲突；false=独立录音
+        SpeechWorkMode.WAKEUP_AND_ASR, // 可选：WAKEUP_ONLY / ASR_ONLY
         new SpeechCallback.SimpleSpeechCallback() {
             @Override
             public void onWakeup(WakeupResult result) {
@@ -181,6 +182,8 @@ SpeechAssistantManager.getInstance().initAndStart(
         success -> Log.i("Speech", "语音初始化=" + success)
 );
 ```
+
+若外部项目直接集成 `libspeech.aar` 并使用 `SpeechEngine`，可通过 `SpeechConfig.createWakeupOnly()`（仅唤醒）或 `SpeechConfig.createAsrOnly()`（仅识别，配合 `engine.start()` / `engine.startAsr()` 持续识别或 `engine.triggerAsrOnce()` 单次识别）按需启用对应能力。
 
 ---
 

@@ -67,12 +67,32 @@ public final class SpeechEngine {
         });
     }
 
+    /** 按当前 {@link SpeechConfig#getWorkMode()} 启动默认监听流程。 */
+    public boolean start() {
+        return pipeline.start();
+    }
+
+    /** 停止当前监听（唤醒待机或持续语音识别）与内部录音，回到 IDLE。 */
+    public void stop() {
+        pipeline.stop();
+    }
+
     public boolean startWakeup() {
         return pipeline.startWakeup();
     }
 
     public void stopWakeup() {
         pipeline.stopWakeup();
+    }
+
+    /** 启动持续语音识别监听（跳过唤醒，直接由 TEN-VAD 连续切分说话并匹配命令词）。 */
+    public boolean startAsr() {
+        return pipeline.startAsr();
+    }
+
+    /** 停止持续语音识别监听与内部录音，回到 IDLE。 */
+    public void stopAsr() {
+        pipeline.stopAsr();
     }
 
     public void pause() {
@@ -129,6 +149,10 @@ public final class SpeechEngine {
 
     public SpeechState getState() {
         return pipeline.getState();
+    }
+
+    public SpeechWorkMode getWorkMode() {
+        return pipeline.getWorkMode();
     }
 
     public boolean isInitialized() {
