@@ -1,4 +1,4 @@
-# SpeechRecognition
+# speech-recognition
 
 面向低算力 Android 设备（如执法记录仪、智能安全帽、嵌入式 ARM 终端）的**纯离线、开箱即用、中英双语**语音唤醒与固定命令词识别项目，底层基于开源可商用的 **Sherpa-ONNX v2.0.4**（Apache 2.0 协议），包含可独立打包集成的 `:libspeech` SDK 模块与 `:app` 测试 Demo。
 
@@ -28,7 +28,7 @@
 ## 工程结构
 
 ```text
-SpeechRecognition/
+speech-recognition/
 ├── app/                                  # 语音唤醒、命令词识别与热更新测试 Demo
 │   └── src/main/
 │       ├── AndroidManifest.xml

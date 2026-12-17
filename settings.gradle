@@ -1,2 +1,2 @@
 include ':app', ':libspeech'
-rootProject.name = 'SpeechRecognition'
+rootProject.name = 'speech-recognition'
