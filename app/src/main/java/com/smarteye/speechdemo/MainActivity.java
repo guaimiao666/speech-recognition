@@ -41,13 +41,13 @@ public class MainActivity extends Activity {
     private static final int PENDING_MANUAL_ASR = 2;
 
     private static final String DEFAULT_WAKEUP_RULES =
-            "n ǐ h ǎo ān q uán m ào @你好安全帽";
+            "你好安全帽";
 
     private static final String DEFAULT_COMMAND_RULES =
-            "k āi sh ǐ l ù x iàng :1.8 #0.30 @开始录像\n"
-                    + "j ié sh ù l ù x iàng :1.8 #0.30 @结束录像\n"
-                    + "p āi zh ào :1.5 #0.35 @拍照\n"
-                    + "j ǐn j í b ào j ǐng :2.0 #0.35 @紧急报警";
+            "开始录像 :1.8 #0.30\n"
+                    + "结束录像 :1.8 #0.30\n"
+                    + "拍照 :1.5 #0.35\n"
+                    + "紧急报警 :2.0 #0.35";
 
     private TextView tvState;
     private TextView tvWakeup;
@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
 
         @Override
         public void onSpeechEnd() {
-            appendLog("TEN-VAD: 检测到说话结束，开始匹配命令词...");
+            appendLog("说话结束，正在收尾命令词匹配...");
         }
 
         @Override
@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
         }
         String rules = etWakeupKeywords.getText().toString();
         boolean ok = engine.updateWakeupKeywords(rules);
-        appendLog("热更新唤醒词" + (ok ? "成功" : "失败（已保留原词表，请检查音素格式）"));
+        appendLog("热更新唤醒词" + (ok ? "成功" : "失败（已保留原词表，请检查词表格式）"));
         showToast(ok ? "唤醒词热更新成功" : "唤醒词格式有误，更新失败");
     }
 
@@ -252,7 +252,7 @@ public class MainActivity extends Activity {
         }
         String rules = etCommandKeywords.getText().toString();
         boolean ok = engine.updateCommandKeywords(rules);
-        appendLog("热更新命令词" + (ok ? "成功" : "失败（已保留原词表，请检查音素格式）"));
+        appendLog("热更新命令词" + (ok ? "成功" : "失败（已保留原词表，请检查词表格式）"));
         showToast(ok ? "命令词热更新成功" : "命令词格式有误，更新失败");
     }
 

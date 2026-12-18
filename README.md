@@ -8,7 +8,7 @@
 
 - **三种工作模式按需裁剪**：支持 `WAKEUP_AND_ASR`（唤醒 + 识别，默认）、`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）以及 `ASR_ONLY`（仅语音识别，不加载唤醒词流，支持持续监听或单次识别）。
 - **极致轻量化与低内存**：内置模型总体积约 **5.5 MB**（`KWS zh-en-3M` ~5.2 MB + `TEN-VAD` ~324 KB），运行时峰值内存约 **30 MB RAM**，单句命令解码耗时仅几十毫秒。
-- **双词表隔离与独立热更新**：唤醒词流与命令词流共用同一 KWS 模型并由 `OnlineStream` 彻底隔离，支持运行时分别调用 `updateWakeupKeywords(...)` / `updateCommandKeywords(...)` 毫秒级热更新，无需重启引擎。
+- **双词表隔离与独立热更新**：唤醒词流（`wakeupStream`）与命令词流（`commandStream`）共用同一 KWS 模型并由 `OnlineStream` 彻底隔离，均支持实时流式解码与 TEN-VAD 句末刷出/超时兜底，同时支持运行时分别调用 `updateWakeupKeywords(...)` / `updateCommandKeywords(...)` 毫秒级热更新，无需重启引擎。
 - **中英直传免手写音素**：内置离线中文单字/多音词组表与 CMUdict 英文发音词典（含 OOV 规则回退），直接传入中文、英文、中英混合或数字拼音即可自动转写，同时 100% 兼容原始 `ppinyin` / ARPAbet 音素格式与 `@展示标签`。
 - **防麦克风冲突 & 离线音频识别**：支持 SDK 内部录音（`INTERNAL_MIC`）与外部音频推流（`EXTERNAL_PCM`，通过 `feedPcm16` / `feedPcmShort` / `feedPcmFloat` 对接业务音频流），并支持 `recognizePcmAsync` / `recognizeWavFileAsync` 一次性离线识别。
 - **零侵入易集成**：`:libspeech` 零 AndroidX / Support Library 依赖，纯 Java 8 实现，可直接源码引用或编译导出独立 `libspeech.aar`。
@@ -19,9 +19,9 @@
 
 | 工作模式 | 加载组件 | 行为说明 | 推荐配置与启动方式 |
 | :--- | :--- | :--- | :--- |
-| `WAKEUP_AND_ASR`（默认） | KWS 唤醒流 + 命令词 + TEN-VAD | 待机监听唤醒词，命中后回调 `onWakeup` 并自动进入 `LISTENING` 听取命令词 | `SpeechConfig.createDefault()` + `engine.start()` / `startWakeup()` |
+| `WAKEUP_AND_ASR`（默认） | KWS 唤醒流 + 命令词流 + TEN-VAD | 待机监听唤醒词，命中后回调 `onWakeup` 并自动进入 `LISTENING` 流式听取命令词 | `SpeechConfig.createDefault()` + `engine.start()` / `startWakeup()` |
 | `WAKEUP_ONLY` | 仅 KWS 唤醒流 | 跳过命令词表与 TEN-VAD 加载；唤醒命中后仅回调 `onWakeup`，不进入识别状态 | `SpeechConfig.createWakeupOnly()` + `engine.start()` / `startWakeup()` |
-| `ASR_ONLY` | 仅 KWS 命令词 + TEN-VAD | 跳过唤醒词流加载；支持持续监听识别或单次按键/离线音频识别 | `SpeechConfig.createAsrOnly()` + `engine.start()` / `startAsr()` / `triggerAsrOnce()` |
+| `ASR_ONLY` | 仅 KWS 命令词流 + TEN-VAD | 跳过唤醒词流加载；支持持续流式监听识别或单次按键/离线音频识别 | `SpeechConfig.createAsrOnly()` + `engine.start()` / `startAsr()` / `triggerAsrOnce()` |
 
 ---
 
@@ -143,7 +143,7 @@ SpeechEngine.getInstance().initAsync(
         },
         success -> {
             if (success) {
-                // 持续监听识别（说话结束自动解码并继续监听）：
+                // 持续监听识别（流式实时命中或句末刷出后继续监听）：
                 SpeechEngine.getInstance().start();
                 // 或按需在按键触发时调用单次识别：
                 // SpeechEngine.getInstance().triggerAsrOnce();

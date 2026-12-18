@@ -320,9 +320,9 @@ vad.release();
 
 `:libspeech` 屏蔽了底层 JNI 指针管理、线程安全、队列背压与多流状态切换复杂度：
 
-- `com.smarteye.libspeech.internal.KwsEngine` 封装了 `KeywordSpotter` 与 `OnlineStream`（通过 `empty_keywords.txt` 空底座隔离唤醒词流与命令词流，支持安全热更新）。
-- `com.smarteye.libspeech.internal.VadEngine` 封装了 `Vad`、`TenVadModelConfig` 与 `SpeechSegment`（自动完成 256 采样点滑窗切分与刷新）。
-- `com.smarteye.libspeech.internal.SpeechPipeline` 调度 `WAKEUP_AND_ASR`、`WAKEUP_ONLY`、`ASR_ONLY` 三种工作模式与单工作线程消费状态机。
+- `com.smarteye.libspeech.internal.KwsEngine` 封装了 `KeywordSpotter` 与双独立流式 `OnlineStream`（通过 `empty_keywords.txt` 空底座隔离唤醒词流 `wakeupStream` 与命令词流 `commandStream`，支持实时流式命令词识别、句末 660ms 尾静音刷出并重建流、离线片段 200ms/660ms 首尾补零及安全热更新）。
+- `com.smarteye.libspeech.internal.VadEngine` 封装了 `Vad`、`TenVadModelConfig` 与 `SpeechSegment`（自动完成 256 采样点滑窗检测，配合 `SpeechPipeline` 实现说话起止感知、句末刷出兜底与无语音超时判断）。
+- `com.smarteye.libspeech.internal.SpeechPipeline` 调度 `WAKEUP_AND_ASR`、`WAKEUP_ONLY`、`ASR_ONLY` 三种工作模式与单工作线程流式状态机。
 
 业务接入请优先参考本仓库上层 SDK 文档：
 - [离线语音唤醒与固定命令词 SDK 接口文档](./语音唤醒与识别SDK接口文档.md)

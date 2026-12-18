@@ -10,8 +10,8 @@
 
 | 组件 | 内置模型 | 文件位置（`assets/speech_models/`） | 大小 | 说明 |
 | :--- | :--- | :--- | :---: | :--- |
-| **唤醒与命令词 (KWS)** | `kws-zipformer-zh-en-3M` | `kws/encoder.int8.onnx`、`decoder.onnx`、`joiner.int8.onnx`、`tokens.txt`、`empty_keywords.txt`、`wakeup_keywords.txt`、`command_keywords.txt` | ~5.2 MB | 单模型双流隔离唤醒词与固定命令词，支持运行时各自热更新 |
-| **端点检测 (VAD)** | `ten-vad.onnx` | `vad/ten-vad.onnx` | ~324 KB | 极低功耗实时切分说话起止、支持超时判断 |
+| **唤醒与命令词 (KWS)** | `kws-zipformer-zh-en-3M` | `kws/encoder.int8.onnx`、`decoder.onnx`、`joiner.int8.onnx`、`tokens.txt`、`empty_keywords.txt`、`wakeup_keywords.txt`、`command_keywords.txt` | ~5.2 MB | 单模型双流（`wakeupStream` + `commandStream`）隔离唤醒词与固定命令词，实时流式检测且支持各自热更新 |
+| **端点检测 (VAD)** | `ten-vad.onnx` | `vad/ten-vad.onnx` | ~324 KB | 极低功耗实时检测说话起止、句末尾帧刷出兜底及无语音超时判断 |
 
 ### 运行环境要求
 - **系统版本**：Android 5.0 (API 21) 及以上
@@ -160,7 +160,7 @@ n ǐ h ǎo K AE1 M ER0 AH0 @你好Camera
 2. **英文音素大小写与重音**：手写英文原始音素时必须全大写，且元音必须带重音数字 `0 / 1 / 2`（例如 `AE1`、`ER0`）。
 3. **`@展示标签` 不可含空格**：英文多词标签请用下划线连接（如 `@START_RECORDING`），省略 `@标签` 时 SDK 会自动将空格替换为 `_` 生成标签。
 4. **控制词长防误唤醒**：建议中文使用 **3~5 字**、英文至少 **2~3 个音节**，尽量避免极短词在户外风噪下误触发。
-5. **参数微调**：误唤醒多时提高 `#触发阈值`（如 `0.30` ~ `0.40`）；不灵敏时降低 `#触发阈值`（如 `0.20`）或提高 `:加权分`（如 `1.8` ~ `2.2`）。
+5. **参数微调**：误唤醒多时提高 `#触发阈值`（如 `0.30` ~ `0.40`）；不灵敏时降低 `#触发阈值`（如 `0.20`）或提高 `:加权分`（如 `1.8` ~ `2.2`）。`SpeechConfig` 默认 `kwsMaxActivePaths` 为 `8`（适配多条同前缀命令词并发解码）；若命令词数量很多且前缀高度重叠，可继续适当调高 `setKwsMaxActivePaths(...)`。
 6. **独立动态热更新**：无需重新打包或重启引擎，运行时可随时分别替换唤醒词与命令词（若规则无法解析或格式有误会返回 `false` 并保留原有词表）：
    ```java
    SpeechEngine.getInstance().updateWakeupKeywords("你好安全帽\nhey camera @HEY_CAMERA");
@@ -265,3 +265,5 @@ SpeechAssistantManager.getInstance().initAndStart(
   `onAsrResult(result)` 仍会在说完后回调，但 `result.isEmpty()` 为 `true`（`result.getText()` 为空字符串 `""`），随后引擎自动回到待机唤醒状态，不会误触发任何命令。
 - **Q3：在 Windows 下编译本工程 `:app` 遇到 `build-tools 28.0.3` AIDL 中文注释截断**
   `:libspeech` 无任何 AIDL 文件不受影响；若旧模块 `:app` 的 AIDL 触发 `MalformedInputException`，将 `app/build.gradle` 的 `buildToolsVersion` 升级至 `29.0.3` 或 `30.0.3` 即可解决。
+- **Q4：多条相近前缀命令词（如“打开手电筒 / 关闭手电筒 / 开灯 / 关灯”）漏识别怎么调优？**
+  SDK 已在 `LISTENING` 状态使用流式 `commandStream` 实时解码（并默认开启 `kwsMaxActivePaths = 8`，句末自动补 660ms 尾静音刷出）。若仍有漏识别，可在 `SpeechConfig.Builder` 中适当增大 `setKwsMaxActivePaths(...)`（如 `10`~`12`），并在命令词规则中为短词/易混淆词提高 `:加权分`（如 `:1.8`~`:2.0`）、微调 `#触发阈值`（如 `#0.20`~`#0.25`），同时开启 `.setDebug(true)` 观察 `LibSpeech` 日志验证命中情况。

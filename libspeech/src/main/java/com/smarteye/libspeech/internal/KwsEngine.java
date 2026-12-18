@@ -30,10 +30,12 @@ import java.nio.charset.StandardCharsets;
  */
 public final class KwsEngine {
 
-    private static final int TAIL_SILENCE_SAMPLES = 6400; // 400ms @ 16kHz，确保 Zipformer2 尾帧刷出
+    private static final int LEAD_SILENCE_SAMPLES = 3200; // 200ms @ 16kHz，提供起始静音上下文
+    private static final int TAIL_SILENCE_SAMPLES = 10560; // 660ms @ 16kHz，确保 Zipformer2 尾帧刷出
 
     private KeywordSpotter spotter;
     private OnlineStream wakeupStream;
+    private OnlineStream commandStream;
     private String commandKeywords;
     private KeywordConverter keywordConverter;
     private boolean wakeupEnabled;
@@ -107,6 +109,7 @@ public final class KwsEngine {
 
         KeywordSpotter createdSpotter = new KeywordSpotter(useAssets ? assetManager : null, kwsConfig);
         OnlineStream ws = null;
+        OnlineStream cs = null;
         try {
             if (enableWakeup) {
                 ws = createdSpotter.createStream(initialWakeup);
@@ -114,17 +117,22 @@ public final class KwsEngine {
                     throw new IllegalStateException("Invalid wakeup keywords syntax or tokens");
                 }
             }
-            if (enableAsr && !validateKeywordsStream(createdSpotter, initialCommand)) {
-                throw new IllegalStateException("Invalid command keywords syntax or tokens");
+            if (enableAsr) {
+                cs = createdSpotter.createStream(initialCommand);
+                if (cs == null || cs.getPtr() == 0L) {
+                    throw new IllegalStateException("Invalid command keywords syntax or tokens");
+                }
             }
             this.spotter = createdSpotter;
             this.wakeupStream = ws;
+            this.commandStream = cs;
             this.commandKeywords = enableAsr ? initialCommand : null;
             this.keywordConverter = converter;
             this.wakeupEnabled = enableWakeup;
             this.asrEnabled = enableAsr;
         } catch (Throwable t) {
             safeReleaseStream(ws);
+            safeReleaseStream(cs);
             try {
                 createdSpotter.release();
             } catch (Throwable ignored) {
@@ -150,6 +158,44 @@ public final class KwsEngine {
         return null;
     }
 
+    public synchronized String acceptAndDetectCommand(float[] samples16k) {
+        if (spotter == null || !asrEnabled || samples16k == null || samples16k.length == 0) {
+            return null;
+        }
+        if (commandStream == null) {
+            recreateCommandStreamLocked();
+            if (commandStream == null) {
+                return null;
+            }
+        }
+        commandStream.acceptWaveform(samples16k, PcmConverter.TARGET_SAMPLE_RATE);
+        String kw = decodeFirstMatchedKeywordLocked(spotter, commandStream);
+        if (!kw.isEmpty()) {
+            recreateCommandStreamLocked();
+            return kw;
+        }
+        return null;
+    }
+
+    public synchronized String flushCommandStream() {
+        if (spotter == null || !asrEnabled || commandStream == null) {
+            return "";
+        }
+        try {
+            commandStream.acceptWaveform(new float[TAIL_SILENCE_SAMPLES], PcmConverter.TARGET_SAMPLE_RATE);
+            commandStream.inputFinished();
+            return decodeFirstMatchedKeywordLocked(spotter, commandStream);
+        } finally {
+            recreateCommandStreamLocked();
+        }
+    }
+
+    public synchronized void resetCommand() {
+        if (spotter != null && asrEnabled) {
+            recreateCommandStreamLocked();
+        }
+    }
+
     public synchronized AsrResult recognizeCommandSegment(float[] samples16k) {
         if (spotter == null || samples16k == null || samples16k.length == 0
                 || commandKeywords == null || commandKeywords.isEmpty()) {
@@ -164,22 +210,12 @@ public final class KwsEngine {
             return new AsrResult("", audioDurationMs, 0L);
         }
         try {
+            cmdStream.acceptWaveform(new float[LEAD_SILENCE_SAMPLES], PcmConverter.TARGET_SAMPLE_RATE);
             cmdStream.acceptWaveform(samples16k, PcmConverter.TARGET_SAMPLE_RATE);
             cmdStream.acceptWaveform(new float[TAIL_SILENCE_SAMPLES], PcmConverter.TARGET_SAMPLE_RATE);
             cmdStream.inputFinished();
 
-            String matched = "";
-            while (spotter.isReady(cmdStream)) {
-                spotter.decode(cmdStream);
-                KeywordSpotterResult result = spotter.getResult(cmdStream);
-                if (result != null && result.getKeyword() != null) {
-                    String kw = result.getKeyword().trim();
-                    if (!kw.isEmpty()) {
-                        matched = kw;
-                        break;
-                    }
-                }
-            }
+            String matched = decodeFirstMatchedKeywordLocked(spotter, cmdStream);
             return new AsrResult(matched, audioDurationMs, SystemClock.elapsedRealtime() - startMs);
         } finally {
             safeReleaseStream(cmdStream);
@@ -222,9 +258,13 @@ public final class KwsEngine {
         if (normalized.isEmpty()) {
             return false;
         }
-        if (!validateKeywordsStream(spotter, normalized)) {
+        OnlineStream next = spotter.createStream(normalized);
+        if (next == null || next.getPtr() == 0L) {
+            safeReleaseStream(next);
             return false;
         }
+        safeReleaseStream(this.commandStream);
+        this.commandStream = next;
         this.commandKeywords = normalized;
         return true;
     }
@@ -249,6 +289,8 @@ public final class KwsEngine {
     public synchronized void release() {
         safeReleaseStream(wakeupStream);
         wakeupStream = null;
+        safeReleaseStream(commandStream);
+        commandStream = null;
         commandKeywords = null;
         keywordConverter = null;
         wakeupEnabled = false;
@@ -260,6 +302,33 @@ public final class KwsEngine {
             }
             spotter = null;
         }
+    }
+
+    private void recreateCommandStreamLocked() {
+        safeReleaseStream(this.commandStream);
+        this.commandStream = null;
+        if (spotter != null && asrEnabled && commandKeywords != null && !commandKeywords.isEmpty()) {
+            OnlineStream next = spotter.createStream(commandKeywords);
+            if (next != null && next.getPtr() != 0L) {
+                this.commandStream = next;
+            } else {
+                safeReleaseStream(next);
+            }
+        }
+    }
+
+    private static String decodeFirstMatchedKeywordLocked(KeywordSpotter spotter, OnlineStream stream) {
+        while (spotter.isReady(stream)) {
+            spotter.decode(stream);
+            KeywordSpotterResult result = spotter.getResult(stream);
+            if (result != null && result.getKeyword() != null) {
+                String kw = result.getKeyword().trim();
+                if (!kw.isEmpty()) {
+                    return kw;
+                }
+            }
+        }
+        return "";
     }
 
     static String normalizeKeywords(String raw) {
@@ -279,16 +348,6 @@ public final class KwsEngine {
             sb.append(line);
         }
         return sb.toString();
-    }
-
-    private static boolean validateKeywordsStream(KeywordSpotter spotter, String normalizedKeywords) {
-        OnlineStream test = null;
-        try {
-            test = spotter.createStream(normalizedKeywords);
-            return test != null && test.getPtr() != 0L;
-        } finally {
-            safeReleaseStream(test);
-        }
     }
 
     private static void safeReleaseStream(OnlineStream stream) {

@@ -25,6 +25,7 @@ public class SpeechConfigTest {
         assertEquals(SpeechConfig.DEFAULT_COMMAND_KEYWORDS_FILE, cfg.getCommandKeywordsFilePath());
         assertEquals(SpeechConfig.DEFAULT_VAD_MODEL, cfg.getVadModelPath());
         assertEquals(1, cfg.getKwsNumThreads());
+        assertEquals(8, cfg.getKwsMaxActivePaths());
         assertEquals(1, cfg.getVadNumThreads());
         assertEquals(8000L, cfg.getWakeupListenTimeoutMs());
         assertTrue(cfg.isAutoResumeWakeupAfterAsr());

@@ -5,8 +5,8 @@
 `:libspeech` 是面向低算力 Android 设备（如执法记录仪、智能安全帽、嵌入式 ARM 终端）设计的**纯离线、开箱即用、中英双语**语音唤醒与固定命令词识别 SDK，底层基于开源可商用的 **Sherpa-ONNX v2.0.4**（Apache 2.0 协议）。
 
 ### 内置模型组合（已直接打包进 `assets/speech_models/`）
-- **语音唤醒与命令词检索 (KWS)**：`sherpa-onnx-kws-zipformer-zh-en-3M`（约 5.2 MB）—— 单模型内存下通过两条独立 `OnlineStream` 隔离**唤醒词表**与**命令词表**，无需重新训练即可免训练自定义及动态更新。
-- **端点检测 (VAD)**：`ten-vad.onnx`（约 324 KB）—— 极低功耗实时切分人声起止，配合超时判断实现完整交互状态机。
+- **语音唤醒与命令词检索 (KWS)**：`sherpa-onnx-kws-zipformer-zh-en-3M`（约 5.2 MB）—— 单模型内存下通过两条独立流式 `OnlineStream`（`wakeupStream` + `commandStream`）隔离**唤醒词表**与**命令词表**，唤醒与命令词均支持实时流式检测（避免 VAD 截头漏字），并支持无需重启的独立热更新。
+- **端点检测 (VAD)**：`ten-vad.onnx`（约 324 KB）—— 极低功耗实时检测人声起止，配合无语音超时判断及句末刷出兜底，实现完整交互状态机。
 
 ### 核心特性
 - **三种工作模式按需裁剪**：支持 `WAKEUP_AND_ASR`（唤醒 + 识别，默认）、`WAKEUP_ONLY`（仅语音唤醒，不加载命令词表与 TEN-VAD）以及 `ASR_ONLY`（仅语音识别，不加载唤醒词流，支持持续监听识别或单次识别）。
@@ -29,7 +29,7 @@ stateDiagram-v2
     WAKEUP_STANDBY --> LISTENING : KWS 唤醒词流命中 (onWakeup) [WAKEUP_AND_ASR]
     WAKEUP_STANDBY --> WAKEUP_STANDBY : 命中 onWakeup [WAKEUP_ONLY 且 autoResume=true]
     WAKEUP_STANDBY --> IDLE : 命中 onWakeup [WAKEUP_ONLY 且 autoResume=false] / stop() / stopWakeup() / pause()
-    LISTENING --> RECOGNIZING : TEN-VAD 检测到说完 / 达最大时长 / stopListeningAndRecognize()
+    LISTENING --> RECOGNIZING : 流式命令词命中 / TEN-VAD 检测到说完 / 达最大时长 / stopListeningAndRecognize()
     LISTENING --> WAKEUP_STANDBY : 超时未说话 (onAsrTimeout) [非持续识别] 且 autoResume=true
     LISTENING --> IDLE : 超时未说话且 autoResume=false / stop() / stopAsr() / pause()
     RECOGNIZING --> WAKEUP_STANDBY : 命令词解码完成 (onAsrResult) 且非持续识别且 autoResume=true
@@ -64,12 +64,12 @@ stateDiagram-v2
 | `void stop()` | 停止当前监听（唤醒或持续识别）与内部录音，回到 `IDLE` |
 | `boolean startWakeup()` | 启动待机语音唤醒监听（进入 `WAKEUP_STANDBY`；`ASR_ONLY` 模式下不可用） |
 | `void stopWakeup()` | 停止监听与内部录音，回到 `IDLE` |
-| `boolean startAsr()` | 启动持续语音识别监听（跳过唤醒，直接由 TEN-VAD 连续切分说话并匹配命令词；`WAKEUP_ONLY` 模式下不可用） |
+| `boolean startAsr()` | 启动持续语音识别监听（跳过唤醒，实时流式匹配命令词并由 TEN-VAD 辅助句末判停与刷出兜底；`WAKEUP_ONLY` 模式下不可用） |
 | `void stopAsr()` | 停止持续语音识别监听与内部录音，回到 `IDLE` |
 | `void pause()` | 临时暂停监听（例如通话或对讲抢占麦克风时） |
 | `boolean resume()` | 从暂停状态恢复先前工作模式下的监听 |
 | `boolean triggerAsrOnce()` | 跳过唤醒词，直接进入 `LISTENING` 听取单条命令并匹配（`WAKEUP_ONLY` 模式下不可用） |
-| `void stopListeningAndRecognize()` | 在 `LISTENING` 状态下手动结束录音，立即刷出 VAD 并解码命令词 |
+| `void stopListeningAndRecognize()` | 在 `LISTENING` 状态下手动结束录音，立即刷出 VAD 并补足尾静音刷出解码流中待匹配命令词 |
 | `SpeechState getState()` | 获取当前状态 |
 | `SpeechWorkMode getWorkMode()` | 获取当前工作模式 |
 | `boolean isInitialized()` | 判断是否已初始化且未释放 |
@@ -90,8 +90,8 @@ stateDiagram-v2
 | `boolean updateWakeupKeywords(String inlineKeywords)` | 运行时热更新**唤醒词表**（支持直接传中文、英文、中英混合、数字拼音或原始音素，多条用 `\n` 或 `/` 分隔），不影响命令词，失败时保留原词表并返回 `false` |
 | `boolean updateCommandKeywords(String inlineKeywords)` | 运行时热更新**命令词表**（支持直接传中文、英文、中英混合、数字拼音或原始音素，多条用 `\n` 或 `/` 分隔），不影响唤醒词，失败时保留原词表并返回 `false` |
 | `String convertKeywords(String rawKeywords)` | 将中文、英文或数字拼音词组转换为底层 KWS 音素规则（用于调试或预览；失败或未初始化返回 `""`） |
-| `void recognizePcmAsync(byte[] pcm16Le, int length, int sampleRate)` | 对完整 PCM16 字节缓冲执行一次性异步命令词匹配，结果通过 `onAsrResult` 返回 |
-| `void recognizeWavFileAsync(String wavFilePath)` | 对本地标准 16-bit PCM WAV 文件执行一次性异步命令词匹配（自动单声道化与 16kHz 重采样） |
+| `void recognizePcmAsync(byte[] pcm16Le, int length, int sampleRate)` | 对完整 PCM16 字节缓冲执行一次性异步命令词匹配（自动补 200ms 前导静音与 660ms 尾静音），结果通过 `onAsrResult` 返回 |
+| `void recognizeWavFileAsync(String wavFilePath)` | 对本地标准 16-bit PCM WAV 文件执行一次性异步命令词匹配（自动单声道化、16kHz 重采样并补 200ms 前导静音与 660ms 尾静音） |
 
 ---
 
@@ -118,7 +118,7 @@ stateDiagram-v2
 | `setKwsNumThreads(int)` | KWS 推理线程数 | `1` |
 | `setKeywordsScore(float)` | 唤醒/命令词默认加权得分 | `1.5f` |
 | `setKeywordsThreshold(float)` | 唤醒/命令词默认触发阈值（越大越防误触发） | `0.25f` |
-| `setKwsMaxActivePaths(int)` | KWS 解码活跃路径数 | `4` |
+| `setKwsMaxActivePaths(int)` | KWS 解码活跃路径数 | `8` |
 | `setVadModelPath(String)` | TEN-VAD 模型路径 | `speech_models/vad/ten-vad.onnx` |
 | `setVadThreshold(float)` | VAD 人声判定阈值 `(0, 1)` | `0.5f` |
 | `setVadMinSilenceDuration(float)` | 判定说完所需的静音时长（秒） | `0.6f` |
@@ -138,8 +138,8 @@ stateDiagram-v2
 ### 5.1 `SpeechCallback`（可继承 `SpeechCallback.SimpleSpeechCallback`）
 - `onStateChanged(SpeechState oldState, SpeechState newState)`：状态变更
 - `onWakeup(WakeupResult result)`：唤醒词命中（`result.getKeyword()`、`result.getTimestampMs()`）
-- `onSpeechStart()` / `onSpeechEnd()`：TEN-VAD 检测到说话开始 / 结束
-- `onAsrResult(AsrResult result)`：固定命令词解码完成（`result.getText()` 为命中的命令 `@标签`，若未命中任何预设命令词则返回空字符串 `""`，`result.isEmpty()` 为 `true`；另含 `getAudioDurationMs()`、`getInferenceTimeMs()`）
+- `onSpeechStart()` / `onSpeechEnd()`：TEN-VAD 检测到说话开始 / 结束（若 `LISTENING` 期间流式命令词提前命中，也会在触发 `onAsrResult` 前确保状态回调成对触发）
+- `onAsrResult(AsrResult result)`：固定命令词解码完成（流式命中时立即返回；若句末由 TEN-VAD 判停仍未命中，则自动补 660ms 尾静音刷出命令词流后返回。`result.getText()` 为命中的命令 `@标签`，若未命中任何预设命令词则返回空字符串 `""`，`result.isEmpty()` 为 `true`；另含 `getAudioDurationMs()`、`getInferenceTimeMs()`）
 - `onAsrTimeout()`：唤醒后超时无人说话
 - `onError(int errorCode, String message)`：运行异常
 

@@ -266,7 +266,7 @@ public final class SpeechConfig {
         private int kwsNumThreads = 1;
         private float keywordsScore = 1.5f;
         private float keywordsThreshold = 0.25f;
-        private int kwsMaxActivePaths = 4;
+        private int kwsMaxActivePaths = 8;
 
         private String vadModelPath = DEFAULT_VAD_MODEL;
         private float vadThreshold = 0.5f;

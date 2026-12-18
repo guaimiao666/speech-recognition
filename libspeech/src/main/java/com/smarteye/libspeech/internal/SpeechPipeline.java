@@ -55,6 +55,7 @@ public final class SpeechPipeline {
     private volatile long listenStartElapsedMs = 0L;
     private volatile long speechStartElapsedMs = 0L;
     private volatile boolean speechStarted = false;
+    private volatile long listeningSamplesCount = 0L;
 
     private Context appContext;
     private AudioRecorderLoop recorderLoop;
@@ -148,9 +149,11 @@ public final class SpeechPipeline {
         paused = false;
         forceStopListenFlag.set(false);
         speechStarted = false;
+        listeningSamplesCount = 0L;
         stopMicInternal();
         audioQueue.clear();
         kwsEngine.resetWakeup();
+        kwsEngine.resetCommand();
         vadEngine.reset();
         transitionState(SpeechState.IDLE);
     }
@@ -169,9 +172,11 @@ public final class SpeechPipeline {
         }
         audioQueue.clear();
         kwsEngine.resetWakeup();
+        kwsEngine.resetCommand();
         vadEngine.reset();
         forceStopListenFlag.set(false);
         speechStarted = false;
+        listeningSamplesCount = 0L;
         paused = false;
         asrLoopEnabled = false;
         wakeupLoopEnabled = true;
@@ -200,6 +205,7 @@ public final class SpeechPipeline {
             return false;
         }
         audioQueue.clear();
+        kwsEngine.resetCommand();
         vadEngine.reset();
         forceStopListenFlag.set(false);
         paused = false;
@@ -208,6 +214,7 @@ public final class SpeechPipeline {
         listenStartElapsedMs = SystemClock.elapsedRealtime();
         speechStartElapsedMs = 0L;
         speechStarted = false;
+        listeningSamplesCount = 0L;
         transitionState(SpeechState.LISTENING);
         return true;
     }
@@ -226,9 +233,11 @@ public final class SpeechPipeline {
             paused = true;
             forceStopListenFlag.set(false);
             speechStarted = false;
+            listeningSamplesCount = 0L;
             stopMicInternal();
             audioQueue.clear();
             kwsEngine.resetWakeup();
+            kwsEngine.resetCommand();
             vadEngine.reset();
             transitionState(SpeechState.IDLE);
         }
@@ -270,11 +279,13 @@ public final class SpeechPipeline {
         paused = false;
         asrLoopEnabled = false;
         audioQueue.clear();
+        kwsEngine.resetCommand();
         vadEngine.reset();
         forceStopListenFlag.set(false);
         listenStartElapsedMs = SystemClock.elapsedRealtime();
         speechStartElapsedMs = 0L;
         speechStarted = false;
+        listeningSamplesCount = 0L;
         transitionState(SpeechState.LISTENING);
         return true;
     }
@@ -399,6 +410,7 @@ public final class SpeechPipeline {
         paused = false;
         forceStopListenFlag.set(false);
         speechStarted = false;
+        listeningSamplesCount = 0L;
         stopMicInternal();
         stopWorkerThread();
         audioQueue.clear();
@@ -528,10 +540,12 @@ public final class SpeechPipeline {
                     return;
                 }
                 vadEngine.reset();
+                kwsEngine.resetCommand();
                 forceStopListenFlag.set(false);
                 listenStartElapsedMs = SystemClock.elapsedRealtime();
                 speechStartElapsedMs = 0L;
                 speechStarted = false;
+                listeningSamplesCount = 0L;
                 transitionState(SpeechState.LISTENING);
             }
         } catch (Throwable t) {
@@ -544,6 +558,22 @@ public final class SpeechPipeline {
         boolean forcedStop = forceStopListenFlag.getAndSet(false);
 
         if (samples != null && samples.length > 0) {
+            listeningSamplesCount += samples.length;
+            long decodeStartMs = SystemClock.elapsedRealtime();
+            String hitKeyword;
+            try {
+                hitKeyword = kwsEngine.acceptAndDetectCommand(samples);
+            } catch (Throwable t) {
+                dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Command decode failed: " + t.getMessage());
+                resetAfterListeningSession();
+                return;
+            }
+            if (hitKeyword != null && !hitKeyword.isEmpty()) {
+                long audioDurationMs = (listeningSamplesCount * 1000L) / PcmConverter.TARGET_SAMPLE_RATE;
+                long inferenceMs = Math.max(0L, SystemClock.elapsedRealtime() - decodeStartMs);
+                completeStreamingCommandHit(hitKeyword, audioDurationMs, inferenceMs);
+                return;
+            }
             vadEngine.feed(samples);
         }
 
@@ -558,6 +588,9 @@ public final class SpeechPipeline {
         if (segment == null && forcedStop) {
             segment = vadEngine.flushAndPollAll();
             if (segment == null || segment.length == 0) {
+                if (tryFlushListeningCommandOnNoSegment()) {
+                    return;
+                }
                 finishListeningWithoutSpeech(true);
                 return;
             }
@@ -568,9 +601,14 @@ public final class SpeechPipeline {
             if (now - speechStartElapsedMs >= maxMs) {
                 segment = vadEngine.flushAndPollAll();
                 if (segment == null || segment.length == 0) {
+                    if (tryFlushListeningCommandOnNoSegment()) {
+                        return;
+                    }
                     speechStarted = false;
                     speechStartElapsedMs = 0L;
+                    listeningSamplesCount = 0L;
                     vadEngine.reset();
+                    kwsEngine.resetCommand();
                     if (!asrLoopEnabled) {
                         finishListeningWithoutSpeech(true);
                         return;
@@ -592,26 +630,71 @@ public final class SpeechPipeline {
                 dispatchSpeechStart();
             }
             dispatchSpeechEnd();
-            decodeSegment(segment);
+            finalizeListeningCommand(segment);
         }
     }
 
     private void finishListeningWithoutSpeech(boolean isTimeout) {
         vadEngine.reset();
+        kwsEngine.resetCommand();
         kwsEngine.resetWakeup();
         audioQueue.clear();
         speechStarted = false;
+        listeningSamplesCount = 0L;
         if (isTimeout) {
             dispatchAsrTimeout();
         }
         resumeOrIdleAfterSession();
     }
 
-    private void decodeSegment(float[] segment) {
+    private boolean tryFlushListeningCommandOnNoSegment() {
+        if (listeningSamplesCount <= 0L) {
+            return false;
+        }
+        long decodeStartMs = SystemClock.elapsedRealtime();
+        try {
+            String matched = kwsEngine.flushCommandStream();
+            if (matched != null && !matched.isEmpty()) {
+                long audioDurationMs = (listeningSamplesCount * 1000L) / PcmConverter.TARGET_SAMPLE_RATE;
+                long inferenceMs = Math.max(0L, SystemClock.elapsedRealtime() - decodeStartMs);
+                completeStreamingCommandHit(matched, audioDurationMs, inferenceMs);
+                return true;
+            }
+        } catch (Throwable t) {
+            dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Command decode failed: " + t.getMessage());
+            resetAfterListeningSession();
+            return true;
+        }
+        return false;
+    }
+
+    private void completeStreamingCommandHit(String keyword, long audioDurationMs, long inferenceMs) {
+        if (!speechStarted) {
+            speechStarted = true;
+            dispatchSpeechStart();
+        }
+        dispatchSpeechEnd();
         transitionState(SpeechState.RECOGNIZING);
         audioQueue.clear();
+        AsrResult result = new AsrResult(keyword, audioDurationMs, inferenceMs);
+        if (config != null && config.isDebug()) {
+            Log.d(TAG, "Command result: " + result);
+        }
+        dispatchAsrResult(result);
+        resetAfterListeningSession();
+    }
+
+    private void finalizeListeningCommand(float[] segment) {
+        transitionState(SpeechState.RECOGNIZING);
+        audioQueue.clear();
+        long audioDurationMs = (segment.length * 1000L) / PcmConverter.TARGET_SAMPLE_RATE;
+        long startMs = SystemClock.elapsedRealtime();
         try {
-            AsrResult result = kwsEngine.recognizeCommandSegment(segment);
+            String matched = kwsEngine.flushCommandStream();
+            AsrResult result = new AsrResult(
+                    matched,
+                    audioDurationMs,
+                    Math.max(0L, SystemClock.elapsedRealtime() - startMs));
             if (config != null && config.isDebug()) {
                 Log.d(TAG, "Command result: " + result);
             }
@@ -619,12 +702,18 @@ public final class SpeechPipeline {
         } catch (Throwable t) {
             dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Command decode failed: " + t.getMessage());
         } finally {
-            vadEngine.reset();
-            kwsEngine.resetWakeup();
-            audioQueue.clear();
-            speechStarted = false;
-            resumeOrIdleAfterSession();
+            resetAfterListeningSession();
         }
+    }
+
+    private void resetAfterListeningSession() {
+        vadEngine.reset();
+        kwsEngine.resetCommand();
+        kwsEngine.resetWakeup();
+        audioQueue.clear();
+        speechStarted = false;
+        listeningSamplesCount = 0L;
+        resumeOrIdleAfterSession();
     }
 
     private void resumeOrIdleAfterSession() {
@@ -641,9 +730,11 @@ public final class SpeechPipeline {
         }
         if (asrLoopEnabled && cfg.isAsrEnabled()) {
             if (cfg.isAutoResumeWakeupAfterAsr()) {
+                kwsEngine.resetCommand();
                 listenStartElapsedMs = SystemClock.elapsedRealtime();
                 speechStartElapsedMs = 0L;
                 speechStarted = false;
+                listeningSamplesCount = 0L;
                 forceStopListenFlag.set(false);
                 transitionState(SpeechState.LISTENING);
             } else {
