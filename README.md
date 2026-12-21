@@ -5,7 +5,7 @@
 | 模块 | Demo | 覆盖语种 | 核心引擎 | 内置模型体积 | 适用场景 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **`:libspeech`**（轻量版） | `:app` | 中文、英文、中英混合 | `zipformer-zh-en-3M` 双流式 KWS + `TEN-VAD` | ~5.5 MB | 极致轻量、低延迟流式唤醒与命令词 |
-| **`:libspeech-multilingual`**（多语种版） | `:app-multilingual` | 中、英、西、法、德、俄、日、韩、阿等 99 种语种 | `TEN-VAD` + `300ms Pre-roll` + `Whisper-tiny (int8)` | ~104 MB | 国际多语种离线唤醒与命令词，运行时免重载热切换 |
+| **`:libspeech-multilingual`**（多语种版） | `:app-multilingual` | 中、英、日、韩、粤、自动检测 | `TEN-VAD` + `300ms Pre-roll` + `SenseVoice-Small (int8)` | ~228 MB | 高精度极速多语种离线唤醒与命令词，中文原生简体，含中文拼音/日语假名读音兜底 |
 
 > `:libspeech` 与 `:libspeech-multilingual` 各自独立打包 Sherpa-ONNX 原生库与 API JAR，**同一个宿主 App 请二选一引入**。
 
@@ -46,7 +46,7 @@ speech-recognition/
 │   └── src/main/
 │       ├── AndroidManifest.xml           # 已开启 android:largeHeap="true"
 │       ├── java/com/smarteye/speechdemo/multilingual/
-│       │   └── MultilingualMainActivity.java # 9 语种下拉热切换与 rawText 调试演示
+│       │   └── MultilingualMainActivity.java # 6 语种下拉切换与 rawText 调试演示
 │       └── res/                          # 布局与主题资源
 ├── libspeech/                            # 轻量中英离线语音唤醒与识别 SDK 模块
 │   ├── build.gradle                      # 自动拷贝 release 产物至 libspeech.aar
@@ -76,12 +76,12 @@ speech-recognition/
 │   ├── libs/sherpa-onnx-api-2.0.4.jar    # Sherpa-ONNX Java API
 │   └── src/
 │       ├── main/
-│       │   ├── assets/speech_models_multilingual/ # 内置模型（whisper/、vad/、keywords/）
+│       │   ├── assets/speech_models_multilingual/ # 内置模型（sense_voice/、vad/、keywords/）
 │       │   ├── java/com/smarteye/libspeech/multilingual/
 │       │   │   ├── MultilingualSpeechEngine.java  # 核心入口（含 switchLanguage / switchLanguageAsync）
 │       │   │   ├── MultilingualSpeechConfig.java  # 配置与 Builder
-│       │   │   ├── SpeechLanguage.java            # 15 个常用语种枚举 + 任意 ISO-639-1 扩展
-│       │   │   └── internal/                      # WhisperEngine、VadEngine、AudioPreRollBuffer、MultilingualKeywordMatcher 等
+│       │   │   ├── SpeechLanguage.java            # 6 个 SenseVoice 原生支持语种枚举
+│       │   │   └── internal/                      # SenseVoiceEngine、VadEngine、AudioPreRollBuffer、MultilingualKeywordMatcher、ZhPinyinTable、JaKanaTable 等
 │       │   └── jniLibs/                  # arm64-v8a & armeabi-v7a 原生 .so 库
 │       └── test/                         # JUnit 4 单元测试
 ├── SDK使用与集成总览.md                  # 双模块完整接口、词表语法与集成汇总文档
@@ -113,7 +113,9 @@ speech-recognition/
 
 | 组件 | 内置模型 / 文件 | 位置（`assets/speech_models_multilingual/`） | 体积 |
 | :--- | :--- | :--- | :---: |
-| **多语种解码 (Whisper)** | `sherpa-onnx-whisper-tiny` (int8) | `whisper/tiny-encoder.int8.onnx`、`tiny-decoder.int8.onnx`、`tiny-tokens.txt` | ~99 MB |
+| **多语种解码 (SenseVoice)** | `sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8` | `sense_voice/model.int8.onnx`、`tokens.txt` | ~228 MB |
+| **中文拼音字典** | `zh_char_ppinyin.bin` | `keywords/zh_char_ppinyin.bin` | ~193 KB |
+| **日语假名读音表** | `ja_kanji_kana.bin` | `keywords/ja_kanji_kana.bin` | ~161 KB |
 | **端点检测 (VAD)** | `ten-vad.onnx` | `vad/ten-vad.onnx` | ~324 KB |
 | **默认英文词表** | `default_wakeup_keywords.txt` / `default_command_keywords.txt` | `keywords/` | <1 KB |
 

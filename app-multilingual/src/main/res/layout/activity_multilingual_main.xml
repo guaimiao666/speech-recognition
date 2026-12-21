@@ -22,7 +22,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="语种切换（运行时免重载热切换）"
+                android:text="语种切换（SenseVoice-Small：中/英/日/韩/粤/自动）"
                 android:textColor="@color/textPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold" />

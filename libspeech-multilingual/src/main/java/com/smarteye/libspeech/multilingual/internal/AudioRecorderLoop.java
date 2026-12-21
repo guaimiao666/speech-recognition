@@ -106,6 +106,7 @@ public final class AudioRecorderLoop {
 
     public synchronized void stop() {
         running = false;
+        stopRecordOnlyInternal();
         if (recordThread != null) {
             recordThread.interrupt();
             try {
@@ -120,6 +121,18 @@ public final class AudioRecorderLoop {
 
     public boolean isRunning() {
         return running;
+    }
+
+    private void stopRecordOnlyInternal() {
+        AudioRecord rec = audioRecord;
+        if (rec != null) {
+            try {
+                if (rec.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
+                    rec.stop();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private void releaseRecordInternal() {

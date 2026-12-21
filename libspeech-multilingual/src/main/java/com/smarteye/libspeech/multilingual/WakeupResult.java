@@ -22,7 +22,7 @@ public class WakeupResult {
         return keyword;
     }
 
-    /** Whisper 解码出的原始文本（便于调优与排查）。 */
+    /** SenseVoice 解码出的原始文本（便于调优与排查）。 */
     public String getRawText() {
         return rawText;
     }

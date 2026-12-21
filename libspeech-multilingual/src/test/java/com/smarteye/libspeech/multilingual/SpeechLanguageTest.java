@@ -12,14 +12,26 @@ public class SpeechLanguageTest {
         assertEquals(SpeechLanguage.ZH, SpeechLanguage.fromCode("zh"));
         assertEquals(SpeechLanguage.ZH, SpeechLanguage.fromCode("zh-CN"));
         assertEquals(SpeechLanguage.ZH, SpeechLanguage.fromCode("zh_TW"));
-        assertEquals(SpeechLanguage.ES, SpeechLanguage.fromCode("ES-MX"));
-        assertEquals(SpeechLanguage.FR, SpeechLanguage.fromCode("fr_FR"));
-        assertEquals(SpeechLanguage.DE, SpeechLanguage.fromCode("de-DE"));
-        assertEquals(SpeechLanguage.RU, SpeechLanguage.fromCode("ru"));
         assertEquals(SpeechLanguage.JA, SpeechLanguage.fromCode("ja-JP"));
         assertEquals(SpeechLanguage.KO, SpeechLanguage.fromCode("ko_KR"));
-        assertEquals(SpeechLanguage.AR, SpeechLanguage.fromCode("ar-SA"));
+        assertEquals(SpeechLanguage.YUE, SpeechLanguage.fromCode("yue"));
+        assertEquals(SpeechLanguage.AUTO, SpeechLanguage.fromCode("auto"));
         assertEquals(SpeechLanguage.EN, SpeechLanguage.fromCode(" en-US "));
+    }
+
+    @Test
+    public void isSenseVoiceSupported_checksSupportedCodes() {
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("zh"));
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("zh-CN"));
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("en-US"));
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("ja"));
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("ko_KR"));
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("yue"));
+        assertEquals(true, SpeechLanguage.isSenseVoiceSupported("auto"));
+        assertEquals(false, SpeechLanguage.isSenseVoiceSupported("es"));
+        assertEquals(false, SpeechLanguage.isSenseVoiceSupported("fr"));
+        assertEquals(false, SpeechLanguage.isSenseVoiceSupported(""));
+        assertEquals(false, SpeechLanguage.isSenseVoiceSupported(null));
     }
 
     @Test
@@ -27,6 +39,8 @@ public class SpeechLanguageTest {
         assertNull(SpeechLanguage.fromCode(null));
         assertNull(SpeechLanguage.fromCode(""));
         assertNull(SpeechLanguage.fromCode("   "));
+        assertNull(SpeechLanguage.fromCode("es"));
+        assertNull(SpeechLanguage.fromCode("fr"));
         assertNull(SpeechLanguage.fromCode("xx-YY"));
     }
 }

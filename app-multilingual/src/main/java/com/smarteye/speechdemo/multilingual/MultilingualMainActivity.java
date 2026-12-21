@@ -34,7 +34,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * 独立多语种离线语音唤醒与固定命令词识别演示界面（支持 9 种主流国际语种运行时热切换）。
+ * 独立多语种离线语音唤醒与固定命令词识别演示界面（默认 SenseVoice-Small：中/英/日/韩/粤/自动）。
  */
 public class MultilingualMainActivity extends Activity {
 
@@ -76,40 +76,25 @@ public class MultilingualMainActivity extends Activity {
                     "hello assistant|hey assistant @HelloAssistant",
                     "start recording|begin recording @StartRecording\nstop recording|end recording @StopRecording\ntake a photo|take photo @TakePhoto\nemergency alarm|alarm @EmergencyAlarm"),
             new LanguagePreset(
-                    SpeechLanguage.ES,
-                    "Español (es)",
-                    "hola asistente|oye asistente @HolaAsistente",
-                    "empezar a grabar|iniciar grabacion|grabar video @StartRecording\ndetener grabacion|parar grabacion @StopRecording\ntomar foto|sacar foto|foto @TakePhoto\nalarma de emergencia|alarma @EmergencyAlarm"),
-            new LanguagePreset(
-                    SpeechLanguage.FR,
-                    "Français (fr)",
-                    "bonjour assistant|salut assistant @BonjourAssistant",
-                    "demarrer enregistrement|commencer enregistrement @StartRecording\narreter enregistrement|stop enregistrement @StopRecording\nprendre une photo|prendre photo|photo @TakePhoto\nalarme urgence|alarme @EmergencyAlarm"),
-            new LanguagePreset(
-                    SpeechLanguage.DE,
-                    "Deutsch (de)",
-                    "hallo assistent|hey assistent @HalloAssistent",
-                    "aufnahme starten|video starten @StartRecording\naufnahme stoppen|aufnahme beenden @StopRecording\nfoto machen|foto aufnehmen @TakePhoto\nnotfall alarm|alarm @EmergencyAlarm"),
-            new LanguagePreset(
-                    SpeechLanguage.RU,
-                    "Русский (ru)",
-                    "привет ассистент|привет помощник @ПриветАссистент",
-                    "начать запись|включить запись @StartRecording\nостановить запись|выключить запись @StopRecording\nсделать фото|сфотографировать @TakePhoto\nтревога|аварийный сигнал @EmergencyAlarm"),
-            new LanguagePreset(
                     SpeechLanguage.JA,
                     "日本語 (ja)",
-                    "こんにちはアシスタント|こんにちは @こんにちは",
-                    "録画開始|録画を始めて @StartRecording\n録画停止|録画終了|録画を止めて @StopRecording\n写真を撮って|写真撮影|しゃしん @TakePhoto\n緊急アラーム|アラーム @EmergencyAlarm"),
+                    "こんにちはアシスタント|こんにちは|今日は|こんにちわ|こんちは|こんちわ @こんにちは",
+                    "録画開始|ろくがかいし|録画を始めて @StartRecording\n録画停止|ろくがていし|録画終了|録画を止めて @StopRecording\n写真を撮って|しゃしんをとって|写真撮影|しゃしん @TakePhoto\n緊急アラーム|きんきゅうあらーむ|アラーム @EmergencyAlarm"),
             new LanguagePreset(
                     SpeechLanguage.KO,
                     "한국어 (ko)",
-                    "안녕하세요 비서|안녕 어시스턴트 @안녕하세요",
+                    "안녕하세요 비서|안녕 어시스턴트|안녕하세요 @안녕하세요",
                     "녹화 시작|촬영 시작 @StartRecording\n녹화 중지|녹화 종료 @StopRecording\n사진 찍어|사진 촬영 @TakePhoto\n긴급 경보|비상 알람 @EmergencyAlarm"),
             new LanguagePreset(
-                    SpeechLanguage.AR,
-                    "العربية (ar)",
-                    "مرحبا مساعد|مرحبا @مرحبا",
-                    "بدء التسجيل|ابدا التسجيل @StartRecording\nايقاف التسجيل|توقف التسجيل @StopRecording\nالتقاط صورة|خذ صورة @TakePhoto\nانذار طوارئ|انذار @EmergencyAlarm")
+                    SpeechLanguage.YUE,
+                    "粤语 (yue)",
+                    "你好助手|你好小安 @你好助手",
+                    "开始录影|开始录像 @开始录像\n停止录影|结束录像 @结束录像\n影相|拍照 @拍照\n紧急报警|报警 @紧急报警"),
+            new LanguagePreset(
+                    SpeechLanguage.AUTO,
+                    "自动检测 (auto)",
+                    "你好助手|hello assistant|こんにちは|今日は|안녕하세요 @Wakeup",
+                    "开始录像|start recording|録画開始|ろくがかいし|녹화 시작 @StartRecording\n结束录像|stop recording|録画停止|ろくがていし|녹화 중지 @StopRecording\n拍照|take photo|写真を撮って|しゃしん|사진 찍어 @TakePhoto\n紧急报警|emergency alarm|緊急アラーム|긴급 경보 @EmergencyAlarm")
     };
 
     private Spinner spinnerLanguage;
@@ -128,8 +113,9 @@ public class MultilingualMainActivity extends Activity {
 
     private ToneGenerator toneGenerator;
     private volatile boolean initializing = false;
+    private volatile boolean switchingLanguage = false;
     private int pendingAction = PENDING_NONE;
-    private int currentPresetIndex = 1; // 默认 English，方便国际多语种测试
+    private int currentPresetIndex = 0; // 默认 中文 (zh)
     private boolean spinnerReady = false;
 
     private final SpeechCallback speechCallback = new SpeechCallback() {
@@ -155,7 +141,7 @@ public class MultilingualMainActivity extends Activity {
 
         @Override
         public void onSpeechEnd() {
-            appendLog("TEN-VAD: 说话结束，正在执行 Whisper 解码...");
+            appendLog("TEN-VAD: 说话结束，正在执行离线识别解码...");
         }
 
         @Override
@@ -205,7 +191,7 @@ public class MultilingualMainActivity extends Activity {
             return false;
         });
 
-        appendLog("就绪：内置 TEN-VAD + 300ms Pre-roll + Whisper-tiny (int8)，切换上方下拉框可热切换语种");
+        appendLog("就绪：内置 TEN-VAD + 300ms Pre-roll + SenseVoice-Small (int8)，支持 中/英/日/韩/粤/自动检测");
     }
 
     private void bindViews() {
@@ -283,12 +269,16 @@ public class MultilingualMainActivity extends Activity {
                 MultilingualSpeechEngine engine = MultilingualSpeechEngine.getInstance();
                 if (engine.isInitialized()) {
                     long startMs = SystemClock.elapsedRealtime();
+                    switchingLanguage = true;
+                    updateLanguageSpinnerEnabled();
                     appendLog("正在切换语种到 " + preset.label + " ...");
                     engine.switchLanguageAsync(
                             preset.language,
                             preset.wakeupRules,
                             preset.commandRules,
                             ok -> {
+                                switchingLanguage = false;
+                                updateLanguageSpinnerEnabled();
                                 long cost = SystemClock.elapsedRealtime() - startMs;
                                 appendLog("切换语种 " + preset.label + (ok ? " 成功" : " 失败") + " (耗时 " + cost + " ms)");
                                 showToast(ok ? ("已切换至 " + preset.label) : "语种切换失败");
@@ -302,6 +292,12 @@ public class MultilingualMainActivity extends Activity {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
+    }
+
+    private void updateLanguageSpinnerEnabled() {
+        if (spinnerLanguage != null) {
+            spinnerLanguage.setEnabled(!initializing && !switchingLanguage);
+        }
     }
 
     private void applyPresetToInputs(LanguagePreset preset) {
@@ -338,6 +334,7 @@ public class MultilingualMainActivity extends Activity {
             return;
         }
         initializing = true;
+        updateLanguageSpinnerEnabled();
         LanguagePreset preset = PRESETS[currentPresetIndex];
         MultilingualSpeechConfig cfg = new MultilingualSpeechConfig.Builder()
                 .setLanguage(preset.language)
@@ -347,9 +344,10 @@ public class MultilingualMainActivity extends Activity {
                 .build();
 
         long startMs = SystemClock.elapsedRealtime();
-        appendLog("开始异步初始化 Whisper-tiny + TEN-VAD，语种=" + preset.label + " ...");
+        appendLog("开始异步初始化 SenseVoice-Small + TEN-VAD，语种=" + preset.label + " ...");
         engine.initAsync(getApplicationContext(), cfg, speechCallback, success -> {
             initializing = false;
+            updateLanguageSpinnerEnabled();
             long cost = SystemClock.elapsedRealtime() - startMs;
             appendLog("引擎初始化结果: " + success + " (耗时 " + cost + " ms)");
             if (!success) {

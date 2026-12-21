@@ -5,14 +5,13 @@ import android.media.MediaRecorder;
 import java.util.Locale;
 
 /**
- * 独立多语种离线语音唤醒与固定命令词识别配置（基于 TEN-VAD + Pre-roll + Whisper-tiny int8）。
- * 默认指向内置 assets/speech_models_multilingual，开箱即用，支持 99 种国际语种运行时热切换。
+ * 独立多语种离线语音唤醒与固定命令词识别配置（内置 TEN-VAD + Pre-roll + SenseVoice-Small int8）。
+ * 支持 zh / en / ja / ko / yue / auto。
  */
 public final class MultilingualSpeechConfig {
 
-    public static final String DEFAULT_WHISPER_ENCODER = "speech_models_multilingual/whisper/tiny-encoder.int8.onnx";
-    public static final String DEFAULT_WHISPER_DECODER = "speech_models_multilingual/whisper/tiny-decoder.int8.onnx";
-    public static final String DEFAULT_WHISPER_TOKENS = "speech_models_multilingual/whisper/tiny-tokens.txt";
+    public static final String DEFAULT_SENSE_VOICE_MODEL = "speech_models_multilingual/sense_voice/model.int8.onnx";
+    public static final String DEFAULT_SENSE_VOICE_TOKENS = "speech_models_multilingual/sense_voice/tokens.txt";
     public static final String DEFAULT_VAD_MODEL = "speech_models_multilingual/vad/ten-vad.onnx";
     public static final String DEFAULT_WAKEUP_KEYWORDS_FILE = "speech_models_multilingual/keywords/default_wakeup_keywords.txt";
     public static final String DEFAULT_COMMAND_KEYWORDS_FILE = "speech_models_multilingual/keywords/default_command_keywords.txt";
@@ -24,11 +23,10 @@ public final class MultilingualSpeechConfig {
     private final SpeechLanguage language;
     private final String customLanguageCode;
 
-    private final String whisperEncoderPath;
-    private final String whisperDecoderPath;
-    private final String whisperTokensPath;
-    private final int whisperNumThreads;
-    private final int whisperTailPaddings;
+    private final String senseVoiceModelPath;
+    private final String senseVoiceTokensPath;
+    private final boolean senseVoiceUseItn;
+    private final int asrNumThreads;
 
     private final String wakeupKeywordsFilePath;
     private final String inlineWakeupKeywords;
@@ -59,11 +57,10 @@ public final class MultilingualSpeechConfig {
         this.workMode = b.workMode;
         this.language = b.language;
         this.customLanguageCode = b.customLanguageCode;
-        this.whisperEncoderPath = b.whisperEncoderPath;
-        this.whisperDecoderPath = b.whisperDecoderPath;
-        this.whisperTokensPath = b.whisperTokensPath;
-        this.whisperNumThreads = b.whisperNumThreads;
-        this.whisperTailPaddings = b.whisperTailPaddings;
+        this.senseVoiceModelPath = b.senseVoiceModelPath;
+        this.senseVoiceTokensPath = b.senseVoiceTokensPath;
+        this.senseVoiceUseItn = b.senseVoiceUseItn;
+        this.asrNumThreads = b.asrNumThreads;
         this.wakeupKeywordsFilePath = b.wakeupKeywordsFilePath;
         this.inlineWakeupKeywords = b.inlineWakeupKeywords;
         this.commandKeywordsFilePath = b.commandKeywordsFilePath;
@@ -85,7 +82,7 @@ public final class MultilingualSpeechConfig {
         this.debug = b.debug;
     }
 
-    /** 创建默认开箱即用配置（English，内置 Whisper-tiny int8 + TEN-VAD）。 */
+    /** 创建默认开箱即用配置（English，内置 SenseVoice-Small int8 + TEN-VAD）。 */
     public static MultilingualSpeechConfig createDefault() {
         return new Builder().build();
     }
@@ -128,6 +125,18 @@ public final class MultilingualSpeechConfig {
         return modelSource;
     }
 
+    public String getSenseVoiceModelPath() {
+        return senseVoiceModelPath;
+    }
+
+    public String getSenseVoiceTokensPath() {
+        return senseVoiceTokensPath;
+    }
+
+    public boolean isSenseVoiceUseItn() {
+        return senseVoiceUseItn;
+    }
+
     public AudioInputMode getAudioInputMode() {
         return audioInputMode;
     }
@@ -152,7 +161,7 @@ public final class MultilingualSpeechConfig {
         return customLanguageCode;
     }
 
-    /** 返回实际生效的 Whisper ISO-639-1 语种代码（customLanguageCode 非空优先）。 */
+    /** 返回实际生效的 SenseVoice 语种代码（customLanguageCode 非空优先）。 */
     public String getEffectiveLanguageCode() {
         if (!isBlank(customLanguageCode)) {
             return customLanguageCode.trim().toLowerCase(Locale.ROOT);
@@ -160,24 +169,8 @@ public final class MultilingualSpeechConfig {
         return language == null ? "" : language.getCode();
     }
 
-    public String getWhisperEncoderPath() {
-        return whisperEncoderPath;
-    }
-
-    public String getWhisperDecoderPath() {
-        return whisperDecoderPath;
-    }
-
-    public String getWhisperTokensPath() {
-        return whisperTokensPath;
-    }
-
-    public int getWhisperNumThreads() {
-        return whisperNumThreads;
-    }
-
-    public int getWhisperTailPaddings() {
-        return whisperTailPaddings;
+    public int getAsrNumThreads() {
+        return asrNumThreads;
     }
 
     public String getWakeupKeywordsFilePath() {
@@ -266,17 +259,20 @@ public final class MultilingualSpeechConfig {
         if (workMode == null) {
             throw new IllegalArgumentException("workMode cannot be null");
         }
-        if (isBlank(getEffectiveLanguageCode())) {
+        String effLang = getEffectiveLanguageCode();
+        if (isBlank(effLang)) {
             throw new IllegalArgumentException("language or customLanguageCode must not be empty");
         }
-        if (isBlank(whisperEncoderPath) || isBlank(whisperDecoderPath) || isBlank(whisperTokensPath)) {
-            throw new IllegalArgumentException("Whisper model paths must not be empty");
+        if (isBlank(senseVoiceModelPath) || isBlank(senseVoiceTokensPath)) {
+            throw new IllegalArgumentException("SenseVoice model paths must not be empty");
         }
-        if (whisperNumThreads < 1) {
-            throw new IllegalArgumentException("whisperNumThreads must be >= 1");
+        if (!SpeechLanguage.isSenseVoiceSupported(effLang)) {
+            throw new IllegalArgumentException(
+                    "Unsupported SenseVoice language: '" + effLang
+                            + "'. Valid values are: auto, zh, en, ja, ko, yue");
         }
-        if (whisperTailPaddings < -1) {
-            throw new IllegalArgumentException("whisperTailPaddings must be >= -1");
+        if (asrNumThreads < 1) {
+            throw new IllegalArgumentException("asrNumThreads must be >= 1");
         }
         // 多语种模式所有工作模式（含 WAKEUP_ONLY）都依赖 TEN-VAD 做人声切分
         if (isBlank(vadModelPath)) {
@@ -330,25 +326,24 @@ public final class MultilingualSpeechConfig {
         private SpeechLanguage language = SpeechLanguage.EN;
         private String customLanguageCode = "";
 
-        private String whisperEncoderPath = DEFAULT_WHISPER_ENCODER;
-        private String whisperDecoderPath = DEFAULT_WHISPER_DECODER;
-        private String whisperTokensPath = DEFAULT_WHISPER_TOKENS;
-        private int whisperNumThreads = 2;
-        private int whisperTailPaddings = 1000;
+        private String senseVoiceModelPath = DEFAULT_SENSE_VOICE_MODEL;
+        private String senseVoiceTokensPath = DEFAULT_SENSE_VOICE_TOKENS;
+        private boolean senseVoiceUseItn = true;
+        private int asrNumThreads = 2;
 
         private String wakeupKeywordsFilePath = DEFAULT_WAKEUP_KEYWORDS_FILE;
         private String inlineWakeupKeywords = "";
         private String commandKeywordsFilePath = DEFAULT_COMMAND_KEYWORDS_FILE;
         private String inlineCommandKeywords = "";
 
-        private float wakeupMatchThreshold = 0.78f;
-        private float commandMatchThreshold = 0.72f;
+        private float wakeupMatchThreshold = 0.74f;
+        private float commandMatchThreshold = 0.66f;
         private float maxWakeupSpeechDurationSec = 4.5f;
 
         private String vadModelPath = DEFAULT_VAD_MODEL;
-        private float vadThreshold = 0.5f;
-        private float vadMinSilenceDuration = 0.45f;
-        private float vadMinSpeechDuration = 0.25f;
+        private float vadThreshold = 0.40f;
+        private float vadMinSilenceDuration = 0.40f;
+        private float vadMinSpeechDuration = 0.18f;
         private float vadMaxSpeechDuration = 15.0f;
         private int vadNumThreads = 1;
         private int preRollMs = 300;
@@ -361,6 +356,22 @@ public final class MultilingualSpeechConfig {
 
         public Builder setModelSource(ModelSource modelSource) {
             this.modelSource = modelSource;
+            return this;
+        }
+
+        public Builder setSenseVoiceModelPaths(String modelPath, String tokensPath) {
+            this.senseVoiceModelPath = modelPath;
+            this.senseVoiceTokensPath = tokensPath;
+            return this;
+        }
+
+        public Builder setSenseVoiceUseItn(boolean useItn) {
+            this.senseVoiceUseItn = useItn;
+            return this;
+        }
+
+        public Builder setAsrNumThreads(int numThreads) {
+            this.asrNumThreads = numThreads;
             return this;
         }
 
@@ -384,23 +395,6 @@ public final class MultilingualSpeechConfig {
 
         public Builder setCustomLanguageCode(String customLanguageCode) {
             this.customLanguageCode = customLanguageCode == null ? "" : customLanguageCode;
-            return this;
-        }
-
-        public Builder setWhisperModelPaths(String encoderPath, String decoderPath, String tokensPath) {
-            this.whisperEncoderPath = encoderPath;
-            this.whisperDecoderPath = decoderPath;
-            this.whisperTokensPath = tokensPath;
-            return this;
-        }
-
-        public Builder setWhisperNumThreads(int whisperNumThreads) {
-            this.whisperNumThreads = whisperNumThreads;
-            return this;
-        }
-
-        public Builder setWhisperTailPaddings(int whisperTailPaddings) {
-            this.whisperTailPaddings = whisperTailPaddings;
             return this;
         }
 

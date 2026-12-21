@@ -1,0 +1,1 @@
+libspeech-multilingual/src/main/assets/speech_models_multilingual/sense_voice/*.onnx filter=lfs diff=lfs merge=lfs -text

@@ -1,6 +1,6 @@
 package com.smarteye.libspeech.multilingual;
 
-/** 多语种固定命令词解码结果（未命中任何预设命令词时 {@link #getText()} 返回空字符串，{@link #getRawText()} 保留 Whisper 原始转写）。 */
+/** 多语种固定命令词解码结果（未命中任何预设命令词时 {@link #getText()} 返回空字符串，{@link #getRawText()} 保留 SenseVoice 原始转写）。 */
 public class AsrResult {
 
     private final String text;
@@ -24,7 +24,7 @@ public class AsrResult {
         return text;
     }
 
-    /** Whisper 模型解码得到的原始转写文本（便于调试阈值与口语别名）。 */
+    /** SenseVoice 模型解码得到的原始转写文本（便于调试阈值与口语别名）。 */
     public String getRawText() {
         return rawText;
     }

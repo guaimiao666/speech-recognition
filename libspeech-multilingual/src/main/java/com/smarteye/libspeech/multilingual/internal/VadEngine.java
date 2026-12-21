@@ -15,6 +15,16 @@ import java.util.List;
 
 public final class VadEngine {
 
+    static final class VadSegment {
+        final long startSample;
+        final float[] samples;
+
+        VadSegment(long startSample, float[] samples) {
+            this.startSample = startSample;
+            this.samples = samples;
+        }
+    }
+
     private static final int WINDOW_SIZE = 256;
 
     private Vad vad;
@@ -73,16 +83,19 @@ public final class VadEngine {
         return vad != null && vad.isSpeechDetected();
     }
 
-    public synchronized float[] pollCompletedSegment() {
+    synchronized VadSegment pollCompletedVadSegment() {
         if (vad == null || vad.empty()) {
             return null;
         }
         SpeechSegment seg = vad.front();
         vad.pop();
-        return seg == null ? null : seg.getSamples();
+        if (seg == null || seg.getSamples() == null || seg.getSamples().length == 0) {
+            return null;
+        }
+        return new VadSegment(seg.getStart(), seg.getSamples());
     }
 
-    public synchronized float[] flushAndPollAll() {
+    synchronized VadSegment flushAndPollAllVadSegment() {
         if (vad == null) {
             return null;
         }
@@ -95,11 +108,17 @@ public final class VadEngine {
         vad.flush();
 
         int totalLen = 0;
+        long firstStart = 0L;
+        boolean hasFirstStart = false;
         List<float[]> segments = new ArrayList<>();
         while (!vad.empty()) {
             SpeechSegment seg = vad.front();
             vad.pop();
             if (seg != null && seg.getSamples() != null && seg.getSamples().length > 0) {
+                if (!hasFirstStart) {
+                    firstStart = seg.getStart();
+                    hasFirstStart = true;
+                }
                 segments.add(seg.getSamples());
                 totalLen += seg.getSamples().length;
             }
@@ -108,7 +127,7 @@ public final class VadEngine {
             return null;
         }
         if (segments.size() == 1) {
-            return segments.get(0);
+            return new VadSegment(firstStart, segments.get(0));
         }
         float[] merged = new float[totalLen];
         int pos = 0;
@@ -116,7 +135,7 @@ public final class VadEngine {
             System.arraycopy(s, 0, merged, pos, s.length);
             pos += s.length;
         }
-        return merged;
+        return new VadSegment(firstStart, merged);
     }
 
     public synchronized void reset() {

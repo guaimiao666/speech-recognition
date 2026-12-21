@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 多语种离线语音流水线状态机：
- * TEN-VAD 低功耗端点检测 + 300ms 环形预录音缓冲（防清辅音截头） + Whisper-tiny (int8) 解码 + 模糊关键词匹配。
+ * TEN-VAD 低功耗端点检测 + 300ms 环形预录音缓冲（防清辅音截头） + SenseVoice-Small (int8) 解码 + 模糊关键词匹配。
  */
 public final class MultilingualSpeechPipeline {
 
@@ -42,7 +42,7 @@ public final class MultilingualSpeechPipeline {
     private final ArrayBlockingQueue<float[]> audioQueue = new ArrayBlockingQueue<>(AUDIO_QUEUE_CAPACITY);
     private final Object micLock = new Object();
 
-    private final WhisperEngine whisperEngine = new WhisperEngine();
+    private final SenseVoiceEngine senseVoiceEngine = new SenseVoiceEngine();
     private final VadEngine vadEngine = new VadEngine();
 
     private volatile SpeechState state = SpeechState.UNINITIALIZED;
@@ -55,16 +55,15 @@ public final class MultilingualSpeechPipeline {
     private volatile boolean switchingLanguage = false;
 
     private final AtomicBoolean forceStopListenFlag = new AtomicBoolean(false);
-    private AudioPreRollBuffer preRollBuffer = new AudioPreRollBuffer(300, PcmConverter.TARGET_SAMPLE_RATE);
+    private AudioPreRollBuffer preRollBuffer =
+            new AudioPreRollBuffer(300, 1000, PcmConverter.TARGET_SAMPLE_RATE);
 
     private volatile long wakeupSpeechStartElapsedMs = 0L;
     private volatile boolean wakeupSpeechStarted = false;
-    private float[] wakeupPreRollSnapshot = new float[0];
 
     private volatile long listenStartElapsedMs = 0L;
     private volatile long speechStartElapsedMs = 0L;
     private volatile boolean speechStarted = false;
-    private float[] listenPreRollSnapshot = new float[0];
 
     private Context appContext;
     private AudioRecorderLoop recorderLoop;
@@ -88,7 +87,9 @@ public final class MultilingualSpeechPipeline {
         this.appContext = context.getApplicationContext();
         this.config = cfg;
         this.callback = cb;
-        this.preRollBuffer = new AudioPreRollBuffer(cfg.getPreRollMs(), PcmConverter.TARGET_SAMPLE_RATE);
+        int historyMarginMs = Math.max(1000, (int) (cfg.getVadMinSpeechDuration() * 1000f) + 500);
+        this.preRollBuffer =
+                new AudioPreRollBuffer(cfg.getPreRollMs(), historyMarginMs, PcmConverter.TARGET_SAMPLE_RATE);
 
         if (cfg.getModelSource() == ModelSource.FILE_PATH) {
             List<String> missing = checkMissingFiles(cfg);
@@ -103,14 +104,14 @@ public final class MultilingualSpeechPipeline {
         }
 
         try {
-            whisperEngine.init(appContext, cfg);
+            senseVoiceEngine.init(appContext, cfg);
         } catch (Throwable t) {
             releaseInternal(false);
             dispatchError(
                     cb,
                     cfg.isCallbackOnMainThread(),
                     SpeechErrorCode.ERR_INIT_ASR_FAILED,
-                    "Whisper init failed: " + t.getMessage());
+                    "ASR init failed: " + t.getMessage());
             return false;
         }
 
@@ -303,14 +304,14 @@ public final class MultilingualSpeechPipeline {
         if (!isInitialized() || !config.isWakeupEnabled()) {
             return false;
         }
-        return whisperEngine.updateWakeupKeywords(inlineKeywords);
+        return senseVoiceEngine.updateWakeupKeywords(inlineKeywords);
     }
 
     public boolean updateCommandKeywords(String inlineKeywords) {
         if (!isInitialized() || !config.isAsrEnabled()) {
             return false;
         }
-        return whisperEngine.updateCommandKeywords(inlineKeywords);
+        return senseVoiceEngine.updateCommandKeywords(inlineKeywords);
     }
 
     public synchronized boolean switchLanguage(String isoCode, String wakeupKeywords, String commandKeywords) {
@@ -322,7 +323,7 @@ public final class MultilingualSpeechPipeline {
         switchingLanguage = true;
         try {
             audioQueue.clear();
-            boolean ok = whisperEngine.switchLanguageInPlace(isoCode, wakeupKeywords, commandKeywords);
+            boolean ok = senseVoiceEngine.switchLanguageInPlace(isoCode, wakeupKeywords, commandKeywords);
             if (!ok) {
                 dispatchError(
                         SpeechErrorCode.ERR_SWITCH_LANGUAGE_FAILED,
@@ -350,7 +351,7 @@ public final class MultilingualSpeechPipeline {
     }
 
     public String getCurrentLanguageCode() {
-        return isInitialized() ? whisperEngine.getCurrentLanguageCode() : "";
+        return isInitialized() ? senseVoiceEngine.getCurrentLanguageCode() : "";
     }
 
     public boolean isCallbackOnMainThread() {
@@ -389,7 +390,7 @@ public final class MultilingualSpeechPipeline {
         }
         exec.execute(() -> {
             try {
-                AsrResult result = whisperEngine.decodeAndMatchCommand(PcmConverter.readWav16kMono(wavPath));
+                AsrResult result = senseVoiceEngine.decodeAndMatchCommand(PcmConverter.readWav16kMono(wavPath));
                 dispatchAsrResult(result);
             } catch (IOException ioe) {
                 dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Read WAV failed: " + ioe.getMessage());
@@ -407,7 +408,7 @@ public final class MultilingualSpeechPipeline {
         }
         exec.execute(() -> {
             try {
-                dispatchAsrResult(whisperEngine.decodeAndMatchCommand(samples16k));
+                dispatchAsrResult(senseVoiceEngine.decodeAndMatchCommand(samples16k));
             } catch (Throwable t) {
                 dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Command decode failed: " + t.getMessage());
             }
@@ -447,7 +448,7 @@ public final class MultilingualSpeechPipeline {
             asyncExecutor.shutdownNow();
             asyncExecutor = null;
         }
-        whisperEngine.release();
+        senseVoiceEngine.release();
         vadEngine.release();
         if (notifyReleased) {
             transitionState(SpeechState.RELEASED);
@@ -457,10 +458,8 @@ public final class MultilingualSpeechPipeline {
     private void resetVadAndPreRoll() {
         wakeupSpeechStarted = false;
         wakeupSpeechStartElapsedMs = 0L;
-        wakeupPreRollSnapshot = new float[0];
         speechStarted = false;
         speechStartElapsedMs = 0L;
-        listenPreRollSnapshot = new float[0];
         preRollBuffer.reset();
         vadEngine.reset();
     }
@@ -575,42 +574,50 @@ public final class MultilingualSpeechPipeline {
         if (!wakeupSpeechStarted && vadEngine.isSpeechDetected()) {
             wakeupSpeechStarted = true;
             wakeupSpeechStartElapsedMs = now;
-            wakeupPreRollSnapshot = preRollBuffer.snapshot();
         }
 
-        float[] segment = vadEngine.pollCompletedSegment();
+        VadEngine.VadSegment vadSeg = vadEngine.pollCompletedVadSegment();
         float maxWakeupSec = cfg.getMaxWakeupSpeechDurationSec();
         long maxWakeupMs = (long) (maxWakeupSec * 1000f);
 
         // 嘈杂环境或长对话下主动截断，防止待机态一直不结算
-        if (segment == null && wakeupSpeechStarted && (now - wakeupSpeechStartElapsedMs) >= maxWakeupMs) {
-            segment = vadEngine.flushAndPollAll();
-            if (segment == null || segment.length == 0) {
+        if (vadSeg == null && wakeupSpeechStarted && (now - wakeupSpeechStartElapsedMs) >= maxWakeupMs) {
+            vadSeg = vadEngine.flushAndPollAllVadSegment();
+            if (vadSeg == null || vadSeg.samples.length == 0) {
                 resetVadAndPreRoll();
                 return;
             }
         }
 
-        if (segment == null || segment.length == 0) {
+        if (vadSeg == null || vadSeg.samples.length == 0) {
             return;
         }
 
-        float[] audioWithPreRoll = AudioPreRollBuffer.prepend(wakeupPreRollSnapshot, segment);
+        float[] preRoll = preRollBuffer.sliceBefore(vadSeg.startSample);
+        float[] audioWithPreRoll = AudioPreRollBuffer.prepend(preRoll, vadSeg.samples);
+        if (cfg.isDebug()) {
+            Log.i(TAG, "VAD wakeup segment: start=" + vadSeg.startSample
+                    + ", preRoll=" + preRoll.length + ", seg=" + vadSeg.samples.length);
+        }
         resetVadAndPreRoll();
 
         float maxAllowedSamples = maxWakeupSec * 1.5f * PcmConverter.TARGET_SAMPLE_RATE;
         if (audioWithPreRoll.length > maxAllowedSamples) {
             if (cfg.isDebug()) {
-                Log.d(TAG, "Skip wakeup decode: segment too long (" + audioWithPreRoll.length + " samples)");
+                Log.i(TAG, "Skip wakeup decode: segment too long (" + audioWithPreRoll.length + " samples)");
             }
             return;
         }
 
         try {
-            WakeupResult wakeup = whisperEngine.decodeAndMatchWakeup(audioWithPreRoll);
+            String langBefore = senseVoiceEngine.getCurrentLanguageCode();
+            WakeupResult wakeup = senseVoiceEngine.decodeAndMatchWakeup(audioWithPreRoll);
             if (wakeup != null) {
+                if (switchingLanguage || !langBefore.equals(senseVoiceEngine.getCurrentLanguageCode())) {
+                    return;
+                }
                 if (cfg.isDebug()) {
-                    Log.d(TAG, "Wakeup hit: " + wakeup);
+                    Log.i(TAG, "Wakeup hit: " + wakeup);
                 }
                 dispatchWakeup(wakeup);
                 audioQueue.clear();
@@ -631,9 +638,14 @@ public final class MultilingualSpeechPipeline {
                 forceStopListenFlag.set(false);
                 listenStartElapsedMs = SystemClock.elapsedRealtime();
                 transitionState(SpeechState.LISTENING);
+            } else {
+                // 丢弃离线解码同步解码期间堆积的过期音频，仅保留最近约 300ms 缓冲
+                while (audioQueue.size() > 3) {
+                    audioQueue.poll();
+                }
             }
         } catch (Throwable t) {
-            dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Whisper wakeup decode error: " + t.getMessage());
+            dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Wakeup decode error: " + t.getMessage());
         }
     }
 
@@ -655,25 +667,24 @@ public final class MultilingualSpeechPipeline {
         if (!speechStarted && vadEngine.isSpeechDetected()) {
             speechStarted = true;
             speechStartElapsedMs = now;
-            listenPreRollSnapshot = preRollBuffer.snapshot();
             dispatchSpeechStart();
         }
 
-        float[] segment = vadEngine.pollCompletedSegment();
+        VadEngine.VadSegment vadSeg = vadEngine.pollCompletedVadSegment();
 
-        if (segment == null && forcedStop) {
-            segment = vadEngine.flushAndPollAll();
-            if (segment == null || segment.length == 0) {
+        if (vadSeg == null && forcedStop) {
+            vadSeg = vadEngine.flushAndPollAllVadSegment();
+            if (vadSeg == null || vadSeg.samples.length == 0) {
                 finishListeningWithoutSpeech(true);
                 return;
             }
         }
 
-        if (segment == null && speechStarted) {
+        if (vadSeg == null && speechStarted) {
             long maxMs = (long) (cfg.getVadMaxSpeechDuration() * 1000f) + 1000L;
             if (now - speechStartElapsedMs >= maxMs) {
-                segment = vadEngine.flushAndPollAll();
-                if (segment == null || segment.length == 0) {
+                vadSeg = vadEngine.flushAndPollAllVadSegment();
+                if (vadSeg == null || vadSeg.samples.length == 0) {
                     resetVadAndPreRoll();
                     if (!asrLoopEnabled) {
                         finishListeningWithoutSpeech(true);
@@ -683,21 +694,25 @@ public final class MultilingualSpeechPipeline {
             }
         }
 
-        if (segment == null && !speechStarted && !asrLoopEnabled) {
+        if (vadSeg == null && !speechStarted && !asrLoopEnabled) {
             if (now - listenStartElapsedMs >= cfg.getWakeupListenTimeoutMs()) {
                 finishListeningWithoutSpeech(true);
                 return;
             }
         }
 
-        if (segment != null && segment.length > 0) {
+        if (vadSeg != null && vadSeg.samples.length > 0) {
             if (!speechStarted) {
                 speechStarted = true;
-                listenPreRollSnapshot = preRollBuffer.snapshot();
                 dispatchSpeechStart();
             }
             dispatchSpeechEnd();
-            float[] audioWithPreRoll = AudioPreRollBuffer.prepend(listenPreRollSnapshot, segment);
+            float[] preRoll = preRollBuffer.sliceBefore(vadSeg.startSample);
+            float[] audioWithPreRoll = AudioPreRollBuffer.prepend(preRoll, vadSeg.samples);
+            if (cfg.isDebug()) {
+                Log.i(TAG, "VAD command segment: start=" + vadSeg.startSample
+                        + ", preRoll=" + preRoll.length + ", seg=" + vadSeg.samples.length);
+            }
             finalizeListeningCommand(audioWithPreRoll);
         }
     }
@@ -715,13 +730,13 @@ public final class MultilingualSpeechPipeline {
         transitionState(SpeechState.RECOGNIZING);
         audioQueue.clear();
         try {
-            AsrResult result = whisperEngine.decodeAndMatchCommand(audioWithPreRoll);
-            if (config != null && config.isDebug()) {
-                Log.d(TAG, "Command result: " + result);
+            String langBefore = senseVoiceEngine.getCurrentLanguageCode();
+            AsrResult result = senseVoiceEngine.decodeAndMatchCommand(audioWithPreRoll);
+            if (!switchingLanguage && langBefore.equals(senseVoiceEngine.getCurrentLanguageCode())) {
+                dispatchAsrResult(result);
             }
-            dispatchAsrResult(result);
         } catch (Throwable t) {
-            dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Whisper command decode failed: " + t.getMessage());
+            dispatchError(SpeechErrorCode.ERR_RECOGNIZE_FAILED, "Command decode failed: " + t.getMessage());
         } finally {
             resetVadAndPreRoll();
             audioQueue.clear();
@@ -768,9 +783,8 @@ public final class MultilingualSpeechPipeline {
 
     static List<String> checkMissingFiles(MultilingualSpeechConfig cfg) {
         List<String> missing = new ArrayList<>();
-        checkFile(cfg.getWhisperEncoderPath(), missing);
-        checkFile(cfg.getWhisperDecoderPath(), missing);
-        checkFile(cfg.getWhisperTokensPath(), missing);
+        checkFile(cfg.getSenseVoiceModelPath(), missing);
+        checkFile(cfg.getSenseVoiceTokensPath(), missing);
         checkFile(cfg.getVadModelPath(), missing);
         if (cfg.isWakeupEnabled()
                 && (cfg.getInlineWakeupKeywords() == null || cfg.getInlineWakeupKeywords().trim().isEmpty())) {

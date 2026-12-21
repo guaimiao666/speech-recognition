@@ -55,4 +55,28 @@ public class MultilingualTextNormalizerTest {
         assertTrue(MultilingualTextNormalizer.isContinuousScript(ko.spaced));
         assertFalse(MultilingualTextNormalizer.isContinuousScript("start recording"));
     }
+
+    @Test
+    public void tradToSimpTableLengthsMatch() {
+        assertEquals(
+                MultilingualTextNormalizer.TRAD_CHARS.length(),
+                MultilingualTextNormalizer.SIMP_CHARS.length());
+    }
+
+    @Test
+    public void normalizesTraditionalChineseToSimplified() {
+        assertEquals("你好助手", MultilingualTextNormalizer.normalize("妳好助手").compact);
+        assertEquals("开始录像", MultilingualTextNormalizer.normalize("開始錄像！").compact);
+        assertEquals("结束录像", MultilingualTextNormalizer.normalize("結束錄像。").compact);
+        assertEquals("紧急报警", MultilingualTextNormalizer.normalize("緊急報警").compact);
+        assertTrue(MultilingualTextNormalizer.isContinuousScript("你好助手"));
+    }
+
+    @Test
+    public void preservesThaiMarksAndDetectsContinuousScript() {
+        MultilingualTextNormalizer.NormalizedText th =
+                MultilingualTextNormalizer.normalize("เริ่มบันทึก!");
+        assertEquals("เริ่มบันทึก", th.compact);
+        assertTrue(MultilingualTextNormalizer.isContinuousScript(th.spaced));
+    }
 }

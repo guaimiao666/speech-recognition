@@ -3,25 +3,15 @@ package com.smarteye.libspeech.multilingual;
 import java.util.Locale;
 
 /**
- * 常用语种枚举（映射 Whisper ISO-639-1 语种代码）。
- * 如需枚举外其他语种，可通过 {@link MultilingualSpeechConfig.Builder#setCustomLanguageCode(String)} 传入 ISO 代码。
+ * SenseVoice-Small 原生支持的语种枚举（zh / en / ja / ko / yue / auto）。
  */
 public enum SpeechLanguage {
     ZH("zh", "中文"),
     EN("en", "English"),
-    ES("es", "Español"),
-    FR("fr", "Français"),
-    DE("de", "Deutsch"),
-    RU("ru", "Русский"),
     JA("ja", "日本語"),
     KO("ko", "한국어"),
-    AR("ar", "العربية"),
-    PT("pt", "Português"),
-    IT("it", "Italiano"),
-    TR("tr", "Türkçe"),
-    VI("vi", "Tiếng Việt"),
-    TH("th", "ไทย"),
-    ID("id", "Bahasa Indonesia");
+    YUE("yue", "粤语"),
+    AUTO("auto", "自动检测 (Auto)");
 
     private final String code;
     private final String displayName;
@@ -31,7 +21,7 @@ public enum SpeechLanguage {
         this.displayName = displayName;
     }
 
-    /** 返回 Whisper 标准 ISO-639-1 语种代码。 */
+    /** 返回 SenseVoice 语种代码。 */
     public String getCode() {
         return code;
     }
@@ -42,16 +32,36 @@ public enum SpeechLanguage {
     }
 
     /**
-     * 按语种代码解析枚举（忽略大小写，自动剥离地区后缀，如 {@code zh-CN}/{@code es_MX} -> {@code ZH}/{@code ES}）。
+     * 判断语种代码是否被内置 SenseVoice-Small 模型原生支持（auto / zh / en / ja / ko / yue）。
+     */
+    public static boolean isSenseVoiceSupported(String code) {
+        return fromCode(code) != null;
+    }
+
+    /**
+     * 按语种代码解析枚举（忽略大小写，自动剥离地区后缀，如 {@code zh-CN}/{@code en_US} -> {@code ZH}/{@code EN}）。
      * 未匹配时返回 {@code null}。
      */
     public static SpeechLanguage fromCode(String code) {
         if (code == null) {
             return null;
         }
-        String normalized = code.trim().toLowerCase(Locale.ROOT);
+        String normalized = normalizeCode(code);
         if (normalized.isEmpty()) {
             return null;
+        }
+        for (SpeechLanguage lang : values()) {
+            if (lang.code.equals(normalized)) {
+                return lang;
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeCode(String code) {
+        String normalized = code.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return "";
         }
         int sepIdx = normalized.indexOf('-');
         if (sepIdx < 0) {
@@ -60,11 +70,6 @@ public enum SpeechLanguage {
         if (sepIdx > 0) {
             normalized = normalized.substring(0, sepIdx);
         }
-        for (SpeechLanguage lang : values()) {
-            if (lang.code.equals(normalized)) {
-                return lang;
-            }
-        }
-        return null;
+        return normalized;
     }
 }

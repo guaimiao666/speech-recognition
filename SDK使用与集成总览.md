@@ -3,7 +3,7 @@
 本文档汇总了本仓库两套**完全独立、按需二选一**的离线语音 SDK 模块（均基于开源可商用的 **Sherpa-ONNX v2.0.4**，Apache 2.0 协议）：
 
 - **`:libspeech`**（轻量版）：中英双语、极速流式 KWS 唤醒与命令词识别；
-- **`:libspeech-multilingual`**（多语种版）：支持中/英/西/法/德/俄/日/韩/阿等 **99 种国际语种**的离线唤醒与命令词识别，支持运行时免重载热切换。
+- **`:libspeech-multilingual`**（多语种版）：基于 **SenseVoice-Small (int8)**，内置 **中 / 英 / 日 / 韩 / 粤 / 自动检测** 离线唤醒与固定命令词识别，附带中文拼音与日语假名读音兜底，支持运行时切换语种。
 
 > [!WARNING]
 > **互斥提示**：`:libspeech` 与 `:libspeech-multilingual` 各自独立打包 `sherpa-onnx-api-2.0.4.jar` 与 Sherpa-ONNX 原生 `.so` 库，**同一个宿主 App 请二选一引入，不要同时依赖两个 AAR**。
@@ -16,12 +16,12 @@
 | :--- | :--- | :--- |
 | **对应 Demo 模块** | `:app` | `:app-multilingual` |
 | **包名入口** | `com.smarteye.libspeech.SpeechEngine` | `com.smarteye.libspeech.multilingual.MultilingualSpeechEngine` |
-| **覆盖语种** | 中文、英文、中英混合 | 中、英、西、法、德、俄、日、韩、阿等 99 种 Whisper 语种 |
-| **核心引擎** | `zipformer-zh-en-3M` 双流式 KWS + `TEN-VAD` | `TEN-VAD` + `300ms Pre-roll` + `Whisper-tiny (int8)` + 多语种模糊匹配 |
-| **内置模型体积** | ~5.5 MB（KWS ~5.2 MB + VAD ~324 KB） | ~104 MB（Whisper-tiny int8 ~99 MB + VAD ~324 KB） |
-| **AAR 产物体积** | ~31 MB（含 32/64 位 `.so`） | ~83.89 MB（压缩后，含 32/64 位 `.so` 与模型） |
-| **运行时峰值内存** | 约 30 MB RAM | 较高（32 位低内存设备建议开启 `largeHeap="true"`） |
-| **唤醒触发延迟** | 极低（实时流式，~0.1s–0.3s） | 约 0.6s–1.5s（VAD 停顿判停 + Whisper 解码） |
+| **覆盖语种** | 中文、英文、中英混合 | 内置 **中/英/日/韩/粤/自动检测** |
+| **核心引擎** | `zipformer-zh-en-3M` 双流式 KWS + `TEN-VAD` | `TEN-VAD` + `300ms Pre-roll` + `SenseVoice-Small (int8)` + 多语种模糊匹配 |
+| **内置模型体积** | ~5.5 MB（KWS ~5.2 MB + VAD ~324 KB） | ~228 MB（SenseVoice-Small int8 ~228 MB + VAD ~324 KB + 拼音/假名读音表 ~354 KB） |
+| **AAR 产物体积** | ~31 MB（含 32/64 位 `.so`） | 约 200+ MB（含 32/64 位 `.so` 与模型） |
+| **运行时峰值内存** | 约 30 MB RAM | 约 350–450 MB PSS（推荐 64 位 `arm64-v8a` 设备并开启 `largeHeap="true"`） |
+| **唤醒触发延迟** | 极低（实时流式，~0.1s–0.3s） | 低（VAD 停顿判停 + SenseVoice 解码 ~50–100 ms） |
 | **词表输入方式** | 中文 / 英文 / 中英混合 / 数字拼音（自动转写）或原始音素 | 原语种自然文本 + `\|` 口语别名 + `@标签` + `#阈值` |
 | **适用场景** | 国内低算力设备、对体积/功耗/延迟极致敏感 | 国际市场多语种设备、需要运行时切换语种 |
 
@@ -64,7 +64,7 @@ UNINITIALIZED
 - `onStateChanged(SpeechState oldState, SpeechState newState)`
 - `onWakeup(WakeupResult result)`（多语种版额外提供 `result.getRawText()`）
 - `onSpeechStart()` / `onSpeechEnd()`
-- `onAsrResult(AsrResult result)`（未命中时 `result.isEmpty()` 为 `true`、`getText()` 为 `""`；多语种版 `getRawText()` 始终保留 Whisper 原始转写）
+- `onAsrResult(AsrResult result)`（未命中时 `result.isEmpty()` 为 `true`、`getText()` 为 `""`；多语种版 `getRawText()` 始终保留 SenseVoice 原始转写）
 - `onAsrTimeout()`
 - `onError(int errorCode, String message)`
 
@@ -76,7 +76,7 @@ UNINITIALIZED
 | `ERR_MODEL_NOT_FOUND` | `1002` | 共用 | `FILE_PATH` 模式下模型文件缺失 |
 | `ERR_INIT_KWS_FAILED` | `1003` | `:libspeech` | KWS 引擎初始化或词表校验失败（常见于 `.so` 缺失） |
 | `ERR_INIT_VAD_FAILED` | `1004` | 共用 | TEN-VAD 引擎初始化失败 |
-| `ERR_INIT_ASR_FAILED` | `1005` | `:libspeech-multilingual` | Whisper 模型初始化失败 |
+| `ERR_INIT_ASR_FAILED` | `1005` | `:libspeech-multilingual` | SenseVoice 模型初始化失败 |
 | `ERR_AUDIO_RECORD_FAILED` | `1006` | 共用 | `AudioRecord` 启动/读取失败（麦克风可能被占用） |
 | `ERR_PERMISSION_DENIED` | `1007` | 共用 | 缺少 `RECORD_AUDIO` 权限 |
 | `ERR_RECOGNIZE_FAILED` | `1008` | 共用 | 解码异常或 WAV 文件格式不支持 |
@@ -180,40 +180,37 @@ SpeechEngine.getInstance().stopListeningAndRecognize();
 ## 4. 模块二：`:libspeech-multilingual`（多语种离线唤醒与识别）
 
 - **包名**：`com.smarteye.libspeech.multilingual`
-- **内置资产**：`libspeech-multilingual/src/main/assets/speech_models_multilingual/`（`whisper/tiny-encoder.int8.onnx`、`tiny-decoder.int8.onnx`、`tiny-tokens.txt`、`vad/ten-vad.onnx`、`keywords/default_{wakeup,command}_keywords.txt`）。
+- **内置资产**：`libspeech-multilingual/src/main/assets/speech_models_multilingual/`（`sense_voice/model.int8.onnx`、`sense_voice/tokens.txt`、`vad/ten-vad.onnx`、`keywords/default_{wakeup,command}_keywords.txt`、`keywords/zh_char_ppinyin.bin`、`keywords/ja_kanji_kana.bin`）。
 - **核心设计**：
-  - 待机时仅常驻低功耗 `TEN-VAD`，人声起点前保留 **300ms 环形预录音缓冲（Pre-roll）** 防止短促清辅音（如 `Foto`、`Photo`、`Stopp`）被截头；
-  - 解码阶段使用锁定语种的 `Whisper-tiny (int8)`（默认 `whisperTailPaddings = 1000` 并补前后静音，避免短音频触发 `/Expand` 形状异常）；
-  - 文本归一化器自动处理拉丁重音折叠、德语 `ß → ss`、俄语 `ё → е`、阿拉伯语变音符/字母变体、日语片假名转平假名（保留韩语 Hangul 音节与日语浊音），并通过**精确匹配 → 边界/连续脚本子串 → 滑动窗口 Levenshtein 模糊匹配**三级评分判定命中；
-  - 运行时通过 `OfflineRecognizer.setConfig(...)` **原地热切换语种（免重载 ONNX 模型）**。
+  - 待机时仅常驻低功耗 `TEN-VAD`，人声起点前保留 **300ms 环形预录音缓冲（Pre-roll）** 防止短促清辅音（如 `Photo`、`Stop`、`拍照`）被截头；
+  - 解码引擎为 **`SenseVoice-Small (int8)`**（内置轻声自动增益 AGC 与短静音填充，原生支持 `zh`、`en`、`ja`、`ko`、`yue`、`auto`，解码速度极快且中文原生输出简体）；
+  - 文本归一化器自动处理拉丁重音折叠、德语 `ß → ss`、俄语 `ё → е`、阿拉伯语变音符/字母变体、日语片假名转平假名、中文高频繁转简、泰语元音/声调符保留（保留韩语 Hangul 音节与日语浊音），中文/自动检测模式下额外启用离线无调拼音与模糊音兜底匹配（`zh_char_ppinyin.bin`），日语/自动检测模式下额外启用离线汉字→平假名与浊音/长音模糊兜底匹配（`ja_kanji_kana.bin`），并通过**精确匹配 → 边界/连续脚本子串 → 滑动窗口 Levenshtein 模糊匹配 → 中文拼音/日语假名兜底匹配**多级评分判定命中；
+  - 运行时切换语种：同语种仅热换词表免重载；语种变化时安全释放并重建 SenseVoice 实例（失败时尝试回滚原语种）。
 
 ### 4.1 内置语种枚举（`SpeechLanguage`）
 
-| 枚举 | ISO 代码 | 显示名 | 枚举 | ISO 代码 | 显示名 |
+| 枚举 | 代码 | 显示名 | 枚举 | 代码 | 显示名 |
 | :--- | :---: | :--- | :--- | :---: | :--- |
-| `ZH` | `zh` | 中文 | `AR` | `ar` | العربية |
-| `EN` | `en` | English（默认） | `PT` | `pt` | Português |
-| `ES` | `es` | Español | `IT` | `it` | Italiano |
-| `FR` | `fr` | Français | `TR` | `tr` | Türkçe |
-| `DE` | `de` | Deutsch | `VI` | `vi` | Tiếng Việt |
-| `RU` | `ru` | Русский | `TH` | `th` | ไทย |
-| `JA` | `ja` | 日本語 | `ID` | `id` | Bahasa Indonesia |
-| `KO` | `ko` | 한국어 | 其他 | ISO-639-1 | 通过 `setCustomLanguageCode` / `switchLanguageByCode` 传入（约 99 种） |
+| `ZH` | `zh` | 中文 | `KO` | `ko` | 한국어 |
+| `EN` | `en` | English（默认） | `YUE` | `yue` | 粤语 |
+| `JA` | `ja` | 日本語 | `AUTO` | `auto` | 自动检测 (Auto) |
 
 ### 4.2 `MultilingualSpeechConfig` 关键参数与默认值
 
 | 方法 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `setLanguage(SpeechLanguage)` | `SpeechLanguage.EN` | 目标识别语种 |
-| `setCustomLanguageCode(String)` | `""` | 自定义 Whisper ISO-639-1 代码（非空优先） |
-| `setWhisperModelPaths(enc, dec, tokens)` | `speech_models_multilingual/whisper/tiny-*` | 支持外置替换为 `whisper-base` 等模型 |
-| `setWhisperNumThreads(int)` | `2` | Whisper 推理线程数 |
-| `setWhisperTailPaddings(int)` | `1000` | 短音频尾部填充帧数（防止 `/Expand` 形状异常） |
+| `setCustomLanguageCode(String)` | `""` | 自定义 SenseVoice 语种代码（须为 `zh`/`en`/`ja`/`ko`/`yue`/`auto`，非空优先） |
+| `setSenseVoiceModelPaths(model, tokens)` | `speech_models_multilingual/sense_voice/*` | SenseVoice 模型与 tokens 路径 |
+| `setSenseVoiceUseItn(boolean)` | `true` | 是否开启逆文本归一化（ITN） |
+| `setAsrNumThreads(int)` | `2` | SenseVoice 推理线程数 |
 | `setPreRollMs(int)` | `300` | VAD 人声起点前保留的预录音毫秒数（`0..1500`） |
-| `setWakeupMatchThreshold(float)` | `0.78f` | 唤醒词默认模糊匹配阈值 `(0, 1]` |
-| `setCommandMatchThreshold(float)` | `0.72f` | 命令词默认模糊匹配阈值 `(0, 1]` |
+| `setWakeupMatchThreshold(float)` | `0.74f` | 唤醒词默认模糊匹配阈值 `(0, 1]` |
+| `setCommandMatchThreshold(float)` | `0.66f` | 命令词默认模糊匹配阈值 `(0, 1]` |
 | `setMaxWakeupSpeechDurationSec(float)` | `4.5f` | 待机态最大单段语音时长（超长直接跳过防误触发） |
-| `setVadMinSilenceDuration(float)` | `0.45f` | 停顿判定时长（秒） |
+| `setVadThreshold(float)` | `0.40f` | TEN-VAD 人声判定阈值 `(0, 1)` |
+| `setVadMinSpeechDuration(float)` | `0.18f` | 最短有效人声时长（秒） |
+| `setVadMinSilenceDuration(float)` | `0.40f` | 停顿判定时长（秒） |
 | `setInlineWakeupKeywords(String)` | `""` | 内联唤醒词（非空时优先于文件） |
 | `setInlineCommandKeywords(String)` | `""` | 内联命令词（非空时优先于文件） |
 
@@ -233,27 +230,27 @@ SpeechEngine.getInstance().stopListeningAndRecognize();
 
 ### 4.4 词表规则语法（自然文本 + 别名）
 
-多条规则用 `\n` 或 `/` 分隔，忽略空行与 `#` 注释行；兼容旧 `:score` 修饰符（Whisper 模式下自动忽略）：
+多条规则用 `\n` 或 `/` 分隔，忽略空行与 `#` 注释行；兼容旧 `:score` 修饰符（离线 ASR 模式下自动忽略）：
 
 ```text
 口语表达1|口语表达2|口语表达3 [@显示标签] [#单条阈值]
 ```
 
 ```text
-# 西班牙语示例
-hola asistente|oye asistente @HolaAsistente
-empezar a grabar|iniciar grabacion|grabar video @StartRecording #0.72
-tomar foto|sacar foto|foto @TakePhoto #0.75
+# 中文 / 日语 / 英文示例
+你好助手|你好小安 @你好助手 #0.74
+開始录像|开始录像 @StartRecording #0.66
+録画開始|ろくがかいし @StartRecording
+start recording|begin recording @StartRecording
 ```
 
 ### 4.5 快速开始与热切换示例
 
 ```java
 MultilingualSpeechConfig config = MultilingualSpeechConfig.createForLanguage(
-        SpeechLanguage.ES,
-        "hola asistente|oye asistente @HolaAsistente",
-        "empezar a grabar|iniciar grabacion @StartRecording\n"
-                + "tomar foto|sacar foto @TakePhoto");
+        SpeechLanguage.ZH,
+        "你好助手|你好小安 @你好助手",
+        "开始录像 @开始录像\n结束录像|停止录像 @结束录像");
 
 MultilingualSpeechEngine.getInstance().initAsync(
         getApplicationContext(),
@@ -275,10 +272,10 @@ MultilingualSpeechEngine.getInstance().initAsync(
             }
         });
 
-// 运行时免重载切换至日语
+// 运行时切换至日语
 MultilingualSpeechEngine.getInstance().switchLanguageAsync(
         SpeechLanguage.JA,
-        "こんにちはアシスタント|こんにちは @Wakeup",
+        "こんにちはアシスタント|こんにちは|今日は @Wakeup",
         "録画開始|録画を始めて @StartRecording\n写真を撮って|写真撮影 @TakePhoto",
         ok -> Log.i("MultiSpeech", "switch JA ok=" + ok));
 ```
@@ -333,7 +330,7 @@ dependencies {
 ### 5.3 清单与混淆配置
 
 - **权限**：`AndroidManifest.xml` 声明 `android.permission.RECORD_AUDIO`，Android 6.0+ 运行时动态申请；后台保活需使用 `ForegroundService`（Android 14+ 需 `FOREGROUND_SERVICE_MICROPHONE`）。
-- **大内存（多语种版推荐）**：在 `<application>` 上添加 `android:largeHeap="true"`，降低 32 位设备运行 Whisper 时的内存压力。
+- **大内存（多语种版推荐）**：在 `<application>` 上添加 `android:largeHeap="true"`，降低设备运行 SenseVoice 时的内存压力。
 - **混淆规则**：AAR 已内置 `consumer-rules.pro` 自动合并；若手动维护请保留：
   ```proguard
   -keep class com.k2fsa.sherpa.onnx.** { *; }
@@ -347,7 +344,7 @@ dependencies {
 1. **AGP 3.5.4 替换本地 AAR 后报 `1003` / 找不到 `libsherpa-onnx-jni.so`**：属于 AGP 3.5.4 `mergeDebugNativeLibs` 增量构建 bug，覆盖 `app/libs/*.aar` 后执行一次 **Clean 再重新编译**即可解决。
 2. **录像/对讲时录音冲突（`1006`）**：改用 `AudioInputMode.EXTERNAL_PCM`，由业务音频采集模块统一回调 PCM 给 `feedPcm16` / `feedPcmShort` / `feedPcmFloat`。
 3. **`:libspeech` 同前缀多命令词漏报**：默认 `kwsMaxActivePaths = 8`，必要时调高至 `10–12`，并对短词提高 `:加权分`（如 `:1.8`–`:2.0`）、微调 `#触发阈值`。
-4. **`:libspeech-multilingual` 短词识别偏差**：优先使用 **2–4 个词的短语**；结合 `result.getRawText()` 观察 Whisper 实际输出，将常见近似拼写用 `|` 加入别名或适当微调 `#阈值`。
+4. **`:libspeech-multilingual` 短词识别偏差**：优先使用 **2–4 个词/字的短语**；中文（`zh`/`auto`）已自动启用无调拼音表（`zh_char_ppinyin.bin`）兜底，日语（`ja`/`auto`）已自动启用汉字→平假名读音表（`ja_kanji_kana.bin`）兜底。如仍有偏差，可结合 `result.getRawText()` 将常见近似表达用 `|` 加入别名或微调行尾 `#阈值`。
 
 ---
 
@@ -362,4 +359,7 @@ dependencies {
   - [MultilingualSpeechEngine.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/MultilingualSpeechEngine.java)
   - [MultilingualSpeechConfig.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/MultilingualSpeechConfig.java)
   - [SpeechLanguage.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/SpeechLanguage.java)
+  - [SenseVoiceEngine.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/internal/SenseVoiceEngine.java)
+  - [ZhPinyinTable.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/internal/ZhPinyinTable.java)
+  - [JaKanaTable.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/internal/JaKanaTable.java)
   - [MultilingualMainActivity.java（Demo）](app-multilingual/src/main/java/com/smarteye/speechdemo/multilingual/MultilingualMainActivity.java)

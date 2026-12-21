@@ -12,14 +12,19 @@ public class MultilingualSpeechConfigTest {
         MultilingualSpeechConfig cfg = MultilingualSpeechConfig.createDefault();
         assertEquals(SpeechLanguage.EN, cfg.getLanguage());
         assertEquals("en", cfg.getEffectiveLanguageCode());
+        assertEquals(MultilingualSpeechConfig.DEFAULT_SENSE_VOICE_MODEL, cfg.getSenseVoiceModelPath());
+        assertEquals(MultilingualSpeechConfig.DEFAULT_SENSE_VOICE_TOKENS, cfg.getSenseVoiceTokensPath());
+        assertTrue(cfg.isSenseVoiceUseItn());
         assertEquals(ModelSource.ASSETS, cfg.getModelSource());
         assertEquals(SpeechWorkMode.WAKEUP_AND_ASR, cfg.getWorkMode());
-        assertEquals(2, cfg.getWhisperNumThreads());
-        assertEquals(1000, cfg.getWhisperTailPaddings());
+        assertEquals(2, cfg.getAsrNumThreads());
         assertEquals(300, cfg.getPreRollMs());
-        assertEquals(0.78f, cfg.getWakeupMatchThreshold(), 1e-4f);
-        assertEquals(0.72f, cfg.getCommandMatchThreshold(), 1e-4f);
+        assertEquals(0.74f, cfg.getWakeupMatchThreshold(), 1e-4f);
+        assertEquals(0.66f, cfg.getCommandMatchThreshold(), 1e-4f);
         assertEquals(4.5f, cfg.getMaxWakeupSpeechDurationSec(), 1e-4f);
+        assertEquals(0.40f, cfg.getVadThreshold(), 1e-4f);
+        assertEquals(0.40f, cfg.getVadMinSilenceDuration(), 1e-4f);
+        assertEquals(0.18f, cfg.getVadMinSpeechDuration(), 1e-4f);
         assertTrue(cfg.isWakeupEnabled());
         assertTrue(cfg.isAsrEnabled());
     }
@@ -28,9 +33,16 @@ public class MultilingualSpeechConfigTest {
     public void customLanguageCode_overridesEnumCode() {
         MultilingualSpeechConfig cfg = new MultilingualSpeechConfig.Builder()
                 .setLanguage(SpeechLanguage.EN)
-                .setCustomLanguageCode(" PL ")
+                .setCustomLanguageCode(" JA ")
                 .build();
-        assertEquals("pl", cfg.getEffectiveLanguageCode());
+        assertEquals("ja", cfg.getEffectiveLanguageCode());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void validate_rejectsUnsupportedSenseVoiceLanguage() {
+        new MultilingualSpeechConfig.Builder()
+                .setCustomLanguageCode("es")
+                .build();
     }
 
     @Test(expected = IllegalArgumentException.class)

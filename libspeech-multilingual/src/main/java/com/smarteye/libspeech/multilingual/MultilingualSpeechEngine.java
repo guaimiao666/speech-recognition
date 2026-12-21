@@ -11,8 +11,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 独立多语种离线语音唤醒与固定命令词识别 SDK 入口（基于 TEN-VAD + 300ms Pre-roll + Whisper-tiny int8）。
- * 与轻量级中英 KWS 模块 {@code :libspeech} 完全解耦，支持运行时毫秒级语种热切换。
+ * 独立多语种离线语音唤醒与固定命令词识别 SDK 入口（默认内置 TEN-VAD + 300ms Pre-roll + SenseVoice-Small int8）。
+ * 与轻量级中英 KWS 模块 {@code :libspeech} 完全解耦，支持 zh / en / ja / ko / yue / auto 运行时语种切换。
  */
 public final class MultilingualSpeechEngine {
 
@@ -44,7 +44,7 @@ public final class MultilingualSpeechEngine {
         return sInstance;
     }
 
-    /** 同步初始化（会加载 Whisper-tiny int8 模型，建议在子线程调用）。 */
+    /** 同步初始化（会加载 offline ASR 模型，建议在子线程调用）。 */
     public boolean init(Context context, MultilingualSpeechConfig config, SpeechCallback callback) {
         return pipeline.init(context, config, callback);
     }
@@ -139,17 +139,17 @@ public final class MultilingualSpeechEngine {
         pipeline.recognizeWavFileAsync(wavFilePath);
     }
 
-    /** 返回当前激活的语种枚举（若使用自定义 ISO 代码且不在枚举内，可能返回 null）。 */
+    /** 返回当前激活的语种枚举（未初始化或未匹配时返回 null）。 */
     public SpeechLanguage getCurrentLanguage() {
         return pipeline.getCurrentLanguage();
     }
 
-    /** 返回当前激活的 ISO-639-1 语种代码（未初始化时返回空串）。 */
+    /** 返回当前激活的 SenseVoice 语种代码（未初始化时返回空串）。 */
     public String getCurrentLanguageCode() {
         return pipeline.getCurrentLanguageCode();
     }
 
-    /** 同步运行时切换语种（免重载 Whisper ONNX 模型）。词表参数传 null 表示保留当前词表。 */
+    /** 同步运行时切换语种（同语种仅热换词表，异语种安全重建 SenseVoice 实例）。词表参数传 null 表示保留当前词表。 */
     public boolean switchLanguage(SpeechLanguage language, String wakeupKeywords, String commandKeywords) {
         if (language == null) {
             return false;
@@ -157,7 +157,7 @@ public final class MultilingualSpeechEngine {
         return pipeline.switchLanguage(language.getCode(), wakeupKeywords, commandKeywords);
     }
 
-    /** 异步运行时切换语种（免重载 Whisper ONNX 模型）。 */
+    /** 异步运行时切换语种（同语种仅热换词表，异语种安全重建 SenseVoice 实例）。 */
     public void switchLanguageAsync(
             final SpeechLanguage language,
             final String wakeupKeywords,
@@ -170,12 +170,12 @@ public final class MultilingualSpeechEngine {
         });
     }
 
-    /** 按任意 Whisper ISO-639-1 代码同步切换语种（如 "pl", "nl", "uk"）。 */
+    /** 按 SenseVoice 支持的语种代码同步切换语种（zh / en / ja / ko / yue / auto）。 */
     public boolean switchLanguageByCode(String isoCode, String wakeupKeywords, String commandKeywords) {
         return pipeline.switchLanguage(isoCode, wakeupKeywords, commandKeywords);
     }
 
-    /** 按任意 Whisper ISO-639-1 代码异步切换语种。 */
+    /** 按 SenseVoice 支持的语种代码异步切换语种（zh / en / ja / ko / yue / auto）。 */
     public void switchLanguageByCodeAsync(
             final String isoCode,
             final String wakeupKeywords,

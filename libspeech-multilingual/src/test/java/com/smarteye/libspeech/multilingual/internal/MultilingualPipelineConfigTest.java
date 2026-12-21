@@ -14,20 +14,19 @@ import static org.junit.Assert.assertTrue;
 public class MultilingualPipelineConfigTest {
 
     @Test
-    public void checkMissingFiles_checksWhisperAndVadEvenInWakeupOnly() {
+    public void checkMissingFiles_checksSenseVoiceAndVad() {
         MultilingualSpeechConfig cfg = new MultilingualSpeechConfig.Builder()
                 .setModelSource(ModelSource.FILE_PATH)
                 .setWorkMode(SpeechWorkMode.WAKEUP_ONLY)
-                .setLanguage(SpeechLanguage.ES)
-                .setWhisperModelPaths("/no/enc.onnx", "/no/dec.onnx", "/no/tokens.txt")
+                .setLanguage(SpeechLanguage.ZH)
+                .setSenseVoiceModelPaths("/no/sv/model.int8.onnx", "/no/sv/tokens.txt")
                 .setVadModelPath("/no/vad.onnx")
-                .setInlineWakeupKeywords("hola asistente")
+                .setInlineWakeupKeywords("你好助手")
                 .build();
 
         List<String> missing = MultilingualSpeechPipeline.checkMissingFiles(cfg);
-        assertTrue(missing.contains("/no/enc.onnx"));
-        assertTrue(missing.contains("/no/dec.onnx"));
-        assertTrue(missing.contains("/no/tokens.txt"));
+        assertTrue(missing.contains("/no/sv/model.int8.onnx"));
+        assertTrue(missing.contains("/no/sv/tokens.txt"));
         assertTrue(missing.contains("/no/vad.onnx"));
     }
 }
