@@ -163,7 +163,17 @@ SpeechEngine.getInstance().initAsync(
 // 运行时热更新词表（无需重启引擎）
 SpeechEngine.getInstance().updateCommandKeywords(
         "开始录像 :1.8 #0.30\n结束录像 :1.8 #0.30\n拍照 :1.5 #0.35");
+
+// 按键单次识别（跳过唤醒词）与外部 PCM 推流
+SpeechEngine.getInstance().triggerAsrOnce();
+// 松手立即结束说话并触发解码：
+SpeechEngine.getInstance().stopListeningAndRecognize();
+// EXTERNAL_PCM 模式下由业务音频回调送入：
+// SpeechEngine.getInstance().feedPcm16(pcmBytes, len, sampleRate);
 ```
+
+- **工具类 `KeywordFormatter`**（`com.smarteye.libspeech.util.KeywordFormatter`）：提供 `joinKeywords(List<String>)`、`toInlineFormat(List<String>)` 以及 `formatRule(String tokenizedPhrase, float boostingScore, float threshold, String displayTag)`，便于程序化拼接规则。
+- **手工音素兼容格式**：除自动转写外，也支持直接传入 `kws/tokens.txt` 中的原始音素序列（中文 `ppinyin` 拆分为“声母 + 带声调韵母”，如 `k āi sh ǐ l ù x iàng :1.8 #0.30 @开始录像`；英文使用全大写带重音数字 `0/1/2` 的 CMUdict ARPAbet，如 `HH EY1 K AE1 M ER0 AH0 @HEY_CAMERA`）。`@标签` 不可包含空格。
 
 ---
 
@@ -341,9 +351,15 @@ dependencies {
 
 ---
 
-## 6. 各模块详细文档索引
+## 6. 核心源码与 Demo 入口索引
 
-- [轻量版 `:libspeech` SDK 接口文档](libspeech/docs/语音唤醒与识别SDK接口文档.md)
-- [轻量版 `:libspeech` Android 项目集成指南](libspeech/docs/Android项目集成指南.md)
-- [多语种版 `:libspeech-multilingual` SDK 接口文档](libspeech-multilingual/docs/多语种语音唤醒与识别SDK接口文档.md)
-- [Sherpa-ONNX 原始开源项目接口文档](libspeech/docs/Sherpa-ONNX原始接口文档.md)
+- **轻量版 `:libspeech`**
+  - [SpeechEngine.java](libspeech/src/main/java/com/smarteye/libspeech/SpeechEngine.java)
+  - [SpeechConfig.java](libspeech/src/main/java/com/smarteye/libspeech/SpeechConfig.java)
+  - [KeywordFormatter.java](libspeech/src/main/java/com/smarteye/libspeech/util/KeywordFormatter.java)
+  - [MainActivity.java（Demo）](app/src/main/java/com/smarteye/speechdemo/MainActivity.java)
+- **多语种版 `:libspeech-multilingual`**
+  - [MultilingualSpeechEngine.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/MultilingualSpeechEngine.java)
+  - [MultilingualSpeechConfig.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/MultilingualSpeechConfig.java)
+  - [SpeechLanguage.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/SpeechLanguage.java)
+  - [MultilingualMainActivity.java（Demo）](app-multilingual/src/main/java/com/smarteye/speechdemo/multilingual/MultilingualMainActivity.java)

@@ -36,16 +36,21 @@
 
 ```text
 speech-recognition/
-├── app/                                  # 语音唤醒、命令词识别与热更新测试 Demo
+├── app/                                  # 轻量中英版语音唤醒与命令词测试 Demo
 │   └── src/main/
 │       ├── AndroidManifest.xml
 │       ├── java/com/smarteye/speechdemo/
 │       │   └── MainActivity.java         # Demo 主界面（状态机、热更新、日志演示）
 │       └── res/                          # 布局与主题资源
-├── libspeech/                            # 离线语音唤醒与识别 SDK 模块
+├── app-multilingual/                     # 多语种版语音唤醒与命令词测试 Demo
+│   └── src/main/
+│       ├── AndroidManifest.xml           # 已开启 android:largeHeap="true"
+│       ├── java/com/smarteye/speechdemo/multilingual/
+│       │   └── MultilingualMainActivity.java # 9 语种下拉热切换与 rawText 调试演示
+│       └── res/                          # 布局与主题资源
+├── libspeech/                            # 轻量中英离线语音唤醒与识别 SDK 模块
 │   ├── build.gradle                      # 自动拷贝 release 产物至 libspeech.aar
 │   ├── consumer-rules.pro                # 混淆保留规则
-│   ├── docs/                             # SDK 接口文档与集成指南
 │   ├── libs/sherpa-onnx-api-2.0.4.jar    # Sherpa-ONNX Java API
 │   └── src/
 │       ├── main/
@@ -55,16 +60,31 @@ speech-recognition/
 │       │   │   ├── SpeechConfig.java     # 配置与 Builder（含 createWakeupOnly / createAsrOnly）
 │       │   │   ├── SpeechWorkMode.java   # 工作模式枚举（WAKEUP_AND_ASR / WAKEUP_ONLY / ASR_ONLY）
 │       │   │   ├── SpeechCallback.java   # 回调接口（含 SimpleSpeechCallback）
-│       │   │   ├── SpeechState.java      # 状态枚举（UNINITIALIZED/IDLE/WAKEUP_STANDBY/LISTENING/RECOGNIZING/RELEASED）
+│       │   │   ├── SpeechState.java      # 状态枚举
 │       │   │   ├── SpeechErrorCode.java  # 错误码常量
 │       │   │   ├── AudioInputMode.java   # 音频输入模式（INTERNAL_MIC / EXTERNAL_PCM）
 │       │   │   ├── ModelSource.java      # 模型来源（ASSETS / FILE_PATH）
 │       │   │   ├── WakeupResult.java     # 唤醒结果
 │       │   │   ├── AsrResult.java        # 命令词识别结果
-│       │   │   ├── internal/             # KwsEngine、VadEngine、SpeechPipeline、AudioRecorderLoop、PcmConverter
+│       │   │   ├── internal/             # KwsEngine、VadEngine、SpeechPipeline、KeywordConverter 等
 │       │   │   └── util/KeywordFormatter.java
 │       │   └── jniLibs/                  # arm64-v8a & armeabi-v7a 原生 .so 库
-│       └── test/                         # JUnit 4 单元测试（配置、词表、音频转换、模式裁剪）
+│       └── test/                         # JUnit 4 单元测试
+├── libspeech-multilingual/               # 多语种离线语音唤醒与识别 SDK 模块（独立 AAR）
+│   ├── build.gradle                      # 自动拷贝 release 产物至 libspeech-multilingual.aar
+│   ├── consumer-rules.pro                # 混淆保留规则
+│   ├── libs/sherpa-onnx-api-2.0.4.jar    # Sherpa-ONNX Java API
+│   └── src/
+│       ├── main/
+│       │   ├── assets/speech_models_multilingual/ # 内置模型（whisper/、vad/、keywords/）
+│       │   ├── java/com/smarteye/libspeech/multilingual/
+│       │   │   ├── MultilingualSpeechEngine.java  # 核心入口（含 switchLanguage / switchLanguageAsync）
+│       │   │   ├── MultilingualSpeechConfig.java  # 配置与 Builder
+│       │   │   ├── SpeechLanguage.java            # 15 个常用语种枚举 + 任意 ISO-639-1 扩展
+│       │   │   └── internal/                      # WhisperEngine、VadEngine、AudioPreRollBuffer、MultilingualKeywordMatcher 等
+│       │   └── jniLibs/                  # arm64-v8a & armeabi-v7a 原生 .so 库
+│       └── test/                         # JUnit 4 单元测试
+├── SDK使用与集成总览.md                  # 双模块完整接口、词表语法与集成汇总文档
 ├── build.gradle
 ├── config.gradle                         # compileSdk=30, minSdk=21, targetSdk=30
 ├── settings.gradle
@@ -75,7 +95,9 @@ speech-recognition/
 
 ## 内置模型与默认词表
 
-模型已全部打包在 `libspeech/src/main/assets/speech_models/` 中，安装即可离线运行：
+### `:libspeech`（轻量中英版）
+
+模型已打包在 `libspeech/src/main/assets/speech_models/` 中，安装即可离线运行：
 
 | 组件 | 内置模型 / 文件 | 位置（`assets/speech_models/`） | 体积 |
 | :--- | :--- | :--- | :---: |
@@ -84,6 +106,16 @@ speech-recognition/
 
 - **默认唤醒词（`kws/wakeup_keywords.txt`）**：`你好安全帽`
 - **默认命令词（`kws/command_keywords.txt`）**：`开始录像`、`结束录像`、`拍照`、`紧急报警`
+
+### `:libspeech-multilingual`（多语种版）
+
+模型已打包在 `libspeech-multilingual/src/main/assets/speech_models_multilingual/` 中，安装即可离线运行：
+
+| 组件 | 内置模型 / 文件 | 位置（`assets/speech_models_multilingual/`） | 体积 |
+| :--- | :--- | :--- | :---: |
+| **多语种解码 (Whisper)** | `sherpa-onnx-whisper-tiny` (int8) | `whisper/tiny-encoder.int8.onnx`、`tiny-decoder.int8.onnx`、`tiny-tokens.txt` | ~99 MB |
+| **端点检测 (VAD)** | `ten-vad.onnx` | `vad/ten-vad.onnx` | ~324 KB |
+| **默认英文词表** | `default_wakeup_keywords.txt` / `default_command_keywords.txt` | `keywords/` | <1 KB |
 
 ---
 
@@ -178,28 +210,26 @@ SpeechEngine.getInstance().updateCommandKeywords(
 
 - **运行环境**：Android 5.0（API 21）及以上
 - **编译环境**：JDK 8、Android SDK（配置 `ANDROID_HOME` 或在根目录创建 `local.properties` 指定 `sdk.dir`）
-- **CPU 架构**：默认配置启用 `arm64-v8a`；`libspeech/src/main/jniLibs/armeabi-v7a/` 已预置 32 位 `.so` 库，如需兼容 32 位设备可在 `abiFilters` 中追加 `'armeabi-v7a'`
+- **CPU 架构**：两个 SDK 模块（`:libspeech` 与 `:libspeech-multilingual`）均已内置 **`arm64-v8a` 与 `armeabi-v7a`** 双架构 `.so` 库，宿主 App 可按目标设备通过 `abiFilters` 选用
 
 ```bash
-# 运行 :libspeech 单元测试
-./gradlew :libspeech:testDebugUnitTest
+# 运行单元测试
+./gradlew :libspeech:testReleaseUnitTest :libspeech-multilingual:testReleaseUnitTest
 
 # 编译测试 Demo APK
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug                  # 轻量中英 Demo
+./gradlew :app-multilingual:assembleDebug     # 多语种 Demo
 
-# 打包独立集成用的 AAR（输出路径：libspeech/build/outputs/aar/libspeech.aar）
-./gradlew :libspeech:assembleRelease
+# 打包独立集成用的 AAR（二选一引入宿主项目）
+./gradlew :libspeech:assembleRelease                  # -> libspeech/build/outputs/aar/libspeech.aar
+./gradlew :libspeech-multilingual:assembleRelease     # -> libspeech-multilingual/build/outputs/aar/libspeech-multilingual.aar
 ```
 
 ---
 
 ## 详细文档
 
-- [双模块 SDK 使用与集成总览（根目录汇总）](SDK使用与集成总览.md)
-- [离线语音唤醒与固定命令词 SDK 接口文档（轻量版 `:libspeech`）](libspeech/docs/语音唤醒与识别SDK接口文档.md)
-- [多语种离线语音唤醒与识别 SDK 接口文档（`:libspeech-multilingual`）](libspeech-multilingual/docs/多语种语音唤醒与识别SDK接口文档.md)
-- [Android 项目离线语音唤醒与固定命令词集成指南](libspeech/docs/Android项目集成指南.md)
-- [Sherpa-ONNX 原始开源项目接口文档](libspeech/docs/Sherpa-ONNX原始接口文档.md)
+- [双模块 SDK 使用与集成总览](SDK使用与集成总览.md)（包含两套模块的完整 API、参数、词表规则、集成清单与常见问题排查）
 
 ---
 
