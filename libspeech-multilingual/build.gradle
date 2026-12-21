@@ -1,0 +1,60 @@
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion rootProject.ext.android.compileSdkVersion
+    buildToolsVersion '28.0.3'
+
+    defaultConfig {
+        minSdkVersion rootProject.ext.android.minSdkVersion
+        targetSdkVersion rootProject.ext.android.targetSdkVersion
+        versionCode 1
+        versionName "1.0.0"
+        consumerProguardFiles 'consumer-rules.pro'
+
+        ndk {
+            abiFilters 'arm64-v8a'
+            abiFilters 'armeabi-v7a'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    aaptOptions {
+        noCompress 'onnx'
+    }
+
+    libraryVariants.all { variant ->
+        if (variant.buildType.name == 'release') {
+            variant.assembleProvider.configure {
+                doLast {
+                    variant.outputs.each { output ->
+                        def outputFile = output.outputFile
+                        if (outputFile != null && outputFile.exists() && outputFile.name.endsWith('release.aar')) {
+                            copy {
+                                from outputFile
+                                into "$buildDir/outputs/aar"
+                                rename { "libspeech-multilingual.aar" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation files('libs/sherpa-onnx-api-2.0.4.jar')
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+    testImplementation 'junit:junit:4.12'
+}

@@ -1,0 +1,4 @@
+start recording|begin recording @StartRecording
+stop recording|end recording @StopRecording
+take a photo|take photo @TakePhoto
+emergency alarm|alarm @EmergencyAlarm

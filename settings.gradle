@@ -1,2 +1,2 @@
-include ':app', ':libspeech'
+include ':app', ':libspeech', ':libspeech-multilingual', ':app-multilingual'
 rootProject.name = 'speech-recognition'

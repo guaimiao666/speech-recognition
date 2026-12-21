@@ -1,6 +1,13 @@
 # speech-recognition
 
-面向低算力 Android 设备（如执法记录仪、智能安全帽、嵌入式 ARM 终端）的**纯离线、开箱即用、中英双语**语音唤醒与固定命令词识别项目，底层基于开源可商用的 **Sherpa-ONNX v2.0.4**（Apache 2.0 协议），包含可独立打包集成的 `:libspeech` SDK 模块与 `:app` 测试 Demo。
+面向低算力 Android 设备（如执法记录仪、智能安全帽、嵌入式 ARM 终端）的**纯离线、开箱即用**语音唤醒与固定命令词识别项目，底层基于开源可商用的 **Sherpa-ONNX v2.0.4**（Apache 2.0 协议），提供两套**完全独立、按需二选一**的 SDK 模块：
+
+| 模块 | Demo | 覆盖语种 | 核心引擎 | 内置模型体积 | 适用场景 |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **`:libspeech`**（轻量版） | `:app` | 中文、英文、中英混合 | `zipformer-zh-en-3M` 双流式 KWS + `TEN-VAD` | ~5.5 MB | 极致轻量、低延迟流式唤醒与命令词 |
+| **`:libspeech-multilingual`**（多语种版） | `:app-multilingual` | 中、英、西、法、德、俄、日、韩、阿等 99 种语种 | `TEN-VAD` + `300ms Pre-roll` + `Whisper-tiny (int8)` | ~104 MB | 国际多语种离线唤醒与命令词，运行时免重载热切换 |
+
+> `:libspeech` 与 `:libspeech-multilingual` 各自独立打包 Sherpa-ONNX 原生库与 API JAR，**同一个宿主 App 请二选一引入**。
 
 ---
 
@@ -188,7 +195,9 @@ SpeechEngine.getInstance().updateCommandKeywords(
 
 ## 详细文档
 
-- [离线语音唤醒与固定命令词 SDK 接口文档](libspeech/docs/语音唤醒与识别SDK接口文档.md)
+- [双模块 SDK 使用与集成总览（根目录汇总）](SDK使用与集成总览.md)
+- [离线语音唤醒与固定命令词 SDK 接口文档（轻量版 `:libspeech`）](libspeech/docs/语音唤醒与识别SDK接口文档.md)
+- [多语种离线语音唤醒与识别 SDK 接口文档（`:libspeech-multilingual`）](libspeech-multilingual/docs/多语种语音唤醒与识别SDK接口文档.md)
 - [Android 项目离线语音唤醒与固定命令词集成指南](libspeech/docs/Android项目集成指南.md)
 - [Sherpa-ONNX 原始开源项目接口文档](libspeech/docs/Sherpa-ONNX原始接口文档.md)
 
