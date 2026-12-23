@@ -20,9 +20,10 @@
             android:padding="12dp">
 
             <TextView
+                android:id="@+id/tvCardLanguageTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="语种切换（SenseVoice-Small：中/英/日/韩/粤/自动）"
+                android:text="@string/card_language_title"
                 android:textColor="@color/textPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -35,9 +36,34 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="76dp"
+                    android:id="@+id/tvLabelUiLanguage"
+                    android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="当前语种："
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_ui_language"
+                    android:textColor="@color/textSecondary"
+                    android:textSize="13sp" />
+
+                <Spinner
+                    android:id="@+id/spinnerUiLanguage"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvLabelCurrentLanguage"
+                    android:layout_width="108dp"
+                    android:layout_height="wrap_content"
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_current_language"
                     android:textColor="@color/textSecondary"
                     android:textSize="13sp" />
 
@@ -59,9 +85,10 @@
             android:padding="12dp">
 
             <TextView
+                android:id="@+id/tvCardStatusTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="运行状态与识别结果"
+                android:text="@string/card_status_title"
                 android:textColor="@color/textPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -73,9 +100,11 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="76dp"
+                    android:id="@+id/tvLabelCurrentState"
+                    android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="当前状态："
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_current_state"
                     android:textColor="@color/textSecondary"
                     android:textSize="13sp" />
 
@@ -84,7 +113,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="UNINITIALIZED"
+                    android:text="@string/state_uninitialized"
                     android:textColor="#616E7C"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -97,9 +126,11 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="76dp"
+                    android:id="@+id/tvLabelLastWakeup"
+                    android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="最近唤醒："
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_last_wakeup"
                     android:textColor="@color/textSecondary"
                     android:textSize="13sp" />
 
@@ -121,9 +152,11 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="76dp"
+                    android:id="@+id/tvLabelMatchedCommand"
+                    android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="命中命令："
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_matched_command"
                     android:textColor="@color/textSecondary"
                     android:textSize="13sp" />
 
@@ -145,9 +178,11 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="76dp"
+                    android:id="@+id/tvLabelRawText"
+                    android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="原始转写："
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_raw_text"
                     android:textColor="@color/textSecondary"
                     android:textSize="13sp" />
 
@@ -168,9 +203,11 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="76dp"
+                    android:id="@+id/tvLabelMetrics"
+                    android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="耗时指标："
+                    android:paddingEnd="4dp"
+                    android:text="@string/label_metrics"
                     android:textColor="@color/textSecondary"
                     android:textSize="13sp" />
 
@@ -195,9 +232,10 @@
             android:padding="12dp">
 
             <TextView
+                android:id="@+id/tvCardControlTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="语音控制"
+                android:text="@string/card_control_title"
                 android:textColor="@color/textPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -214,7 +252,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="初始化并开启唤醒"
+                    android:text="@string/btn_init_start_wakeup"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
 
                 <Button
@@ -222,7 +261,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="停止唤醒"
+                    android:text="@string/btn_stop_wakeup"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -238,7 +278,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="暂停监听"
+                    android:text="@string/btn_pause"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
 
                 <Button
@@ -246,7 +287,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="恢复唤醒"
+                    android:text="@string/btn_resume"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -262,7 +304,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="按键单次识别"
+                    android:text="@string/btn_manual_trigger"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
 
                 <Button
@@ -270,7 +313,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="结束说话识别"
+                    android:text="@string/btn_manual_stop"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
@@ -285,18 +329,20 @@
             android:padding="12dp">
 
             <TextView
+                android:id="@+id/tvCardKeywordsTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="动态词表（支持 | 别名、@标签、#阈值）"
+                android:text="@string/card_keywords_title"
                 android:textColor="@color/textPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvLabelWakeupRules"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="唤醒词规则（每行一条）："
+                android:text="@string/label_wakeup_rules"
                 android:textColor="@color/textSecondary"
                 android:textSize="12sp" />
 
@@ -316,14 +362,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="热更新唤醒词"
+                android:text="@string/btn_update_wakeup"
+                android:textAllCaps="false"
                 android:textSize="13sp" />
 
             <TextView
+                android:id="@+id/tvLabelCommandRules"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="命令词规则（每行一条）："
+                android:text="@string/label_command_rules"
                 android:textColor="@color/textSecondary"
                 android:textSize="12sp" />
 
@@ -350,7 +398,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="热更新命令词"
+                    android:text="@string/btn_update_commands"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
 
                 <Button
@@ -358,7 +407,8 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="恢复当前语种默认词表"
+                    android:text="@string/btn_reset_keywords"
+                    android:textAllCaps="false"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
@@ -379,10 +429,11 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvCardLogTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="运行日志"
+                    android:text="@string/card_log_title"
                     android:textColor="@color/textPrimary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -391,7 +442,8 @@
                     android:id="@+id/btnClearLog"
                     android:layout_width="wrap_content"
                     android:layout_height="36dp"
-                    android:text="清空日志"
+                    android:text="@string/btn_clear_log"
+                    android:textAllCaps="false"
                     android:textSize="12sp" />
             </LinearLayout>
 

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App & Card Titles / Labels -->
+    <string name="app_name">多語種語音喚醒與辨識 Demo</string>
+    <string name="card_language_title">語言切換（SenseVoice-Small：中/英/日/韓/粵/自動）</string>
+    <string name="label_ui_language">介面語言：</string>
+    <string name="label_current_language">辨識語言：</string>
+    <string name="card_status_title">執行狀態與辨識結果</string>
+    <string name="label_current_state">目前狀態：</string>
+    <string name="label_last_wakeup">最近喚醒：</string>
+    <string name="label_matched_command">命中指令：</string>
+    <string name="label_raw_text">原始轉寫：</string>
+    <string name="label_metrics">耗時指標：</string>
+    <string name="card_control_title">語音控制</string>
+    <string name="btn_init_start_wakeup">初始化並開啟喚醒</string>
+    <string name="btn_stop_wakeup">停止喚醒</string>
+    <string name="btn_pause">暫停監聽</string>
+    <string name="btn_resume">恢復喚醒</string>
+    <string name="btn_manual_trigger">按鍵單次辨識</string>
+    <string name="btn_manual_stop">結束說話辨識</string>
+    <string name="card_keywords_title">動態詞表（支援 | 別名、@標籤、#閾值）</string>
+    <string name="label_wakeup_rules">喚醒詞規則（每行一條）：</string>
+    <string name="btn_update_wakeup">熱更新喚醒詞</string>
+    <string name="label_command_rules">指令詞規則（每行一條）：</string>
+    <string name="btn_update_commands">熱更新指令詞</string>
+    <string name="btn_reset_keywords">恢復目前語言預設詞表</string>
+    <string name="card_log_title">執行日誌</string>
+    <string name="btn_clear_log">清空日誌</string>
+
+    <!-- Language Spinner Labels -->
+    <string name="lang_zh">中文 (zh)</string>
+    <string name="lang_en">英語 (en)</string>
+    <string name="lang_ja">日語 (ja)</string>
+    <string name="lang_ko">韓語 (ko)</string>
+    <string name="lang_yue">粵語 (yue)</string>
+    <string name="lang_auto">自動偵測 (auto)</string>
+    <string name="ui_lang_follow_system">跟隨系統</string>
+
+    <!-- Engine States -->
+    <string name="state_uninitialized">未初始化</string>
+    <string name="state_idle">閒置</string>
+    <string name="state_wakeup_standby">喚醒待機</string>
+    <string name="state_listening">聆聽指令</string>
+    <string name="state_recognizing">辨識中</string>
+    <string name="state_released">已釋放</string>
+
+    <!-- Result / Status / Metrics Helpers -->
+    <string name="result_success">成功</string>
+    <string name="result_failed">失敗</string>
+    <string name="status_waiting_speech">等待說話...</string>
+    <string name="status_wakeup_not_matched">未命中喚醒詞</string>
+    <string name="status_no_command_matched">未命中預設指令詞</string>
+    <string name="status_asr_timeout">等待說話逾時</string>
+    <string name="text_empty">(空)</string>
+    <string name="metrics_format">音訊 %1$d ms / 解碼 %2$d ms</string>
+
+    <!-- Log Messages -->
+    <string name="log_ready">就緒：內建 TEN-VAD + 300ms Pre-roll + SenseVoice-Small (int8)，支援 中/英/日/韓/粵/自動偵測</string>
+    <string name="log_state_changed">狀態變更: %1$s -&gt; %2$s</string>
+    <string name="log_wakeup_hit">喚醒命中: [%1$s] (raw=\"%2$s\")</string>
+    <string name="log_wakeup_miss">喚醒未命中 (raw=\"%1$s\")</string>
+    <string name="log_vad_speech_start">TEN-VAD: 偵測到開始說話</string>
+    <string name="log_vad_speech_end">TEN-VAD: 說話結束，正在執行離線辨識解碼...</string>
+    <string name="log_asr_no_match">辨識結束: 未命中 (raw=\"%1$s\", %2$s)</string>
+    <string name="log_asr_matched">命中指令: [%1$s] (raw=\"%2$s\", %3$s)</string>
+    <string name="log_asr_timeout">逾時未偵測到有效語音，已返回待機</string>
+    <string name="log_error">錯誤 [%1$d]: %2$s</string>
+    <string name="log_wakeup_stopped">已停止喚醒監聽</string>
+    <string name="log_listening_paused">已暫停監聽</string>
+    <string name="log_listening_resumed">恢復監聽: %1$s</string>
+    <string name="log_manual_stop_decode">手動結束說話，立即解碼</string>
+    <string name="log_switching_language">正在切換語言至 %1$s ...</string>
+    <string name="log_switch_language_success">切換語言 %1$s 成功 (耗時 %2$d ms)</string>
+    <string name="log_switch_language_failed">切換語言 %1$s 失敗 (耗時 %2$d ms)</string>
+    <string name="log_language_selected_pending">已選擇語言 %1$s（初始化後生效）</string>
+    <string name="log_start_wakeup_result">啟動待機喚醒: %1$s</string>
+    <string name="log_trigger_asr_result">觸發單次指令辨識: %1$s</string>
+    <string name="log_init_start">開始非同步初始化 SenseVoice-Small + TEN-VAD，語言=%1$s ...</string>
+    <string name="log_init_result">引擎初始化結果: %1$s (耗時 %2$d ms)</string>
+    <string name="log_update_wakeup_success">熱更新喚醒詞成功</string>
+    <string name="log_update_wakeup_failed">熱更新喚醒詞失敗（已保留原詞表）</string>
+    <string name="log_update_commands_success">熱更新指令詞成功</string>
+    <string name="log_update_commands_failed">熱更新指令詞失敗（已保留原詞表）</string>
+    <string name="log_reset_keywords_done">已恢復 %1$s 預設詞表: wakeup=%2$s, command=%3$s</string>
+    <string name="log_reset_keywords_pending">已恢復 %1$s 預設詞表文字（初始化後生效）</string>
+    <string name="log_permission_granted">已授予 RECORD_AUDIO 權限</string>
+    <string name="log_permission_denied">使用者拒絕了 RECORD_AUDIO 權限</string>
+    <string name="log_ui_language_changed">介面語言已切換為 %1$s</string>
+
+    <!-- Toast Prompts -->
+    <string name="toast_error">異常 [%1$d]: %2$s</string>
+    <string name="toast_switch_language_success">已切換至 %1$s</string>
+    <string name="toast_switch_language_failed">語言切換失敗</string>
+    <string name="toast_engine_initializing">引擎正在初始化，請稍候</string>
+    <string name="toast_init_failed">初始化失敗，請查看日誌</string>
+    <string name="toast_init_required">請先初始化引擎</string>
+    <string name="toast_update_wakeup_success">喚醒詞熱更新成功</string>
+    <string name="toast_update_wakeup_failed">喚醒詞格式有誤</string>
+    <string name="toast_update_commands_success">指令詞熱更新成功</string>
+    <string name="toast_update_commands_failed">指令詞格式有誤</string>
+    <string name="toast_reset_keywords_done">已恢復預設詞表</string>
+    <string name="toast_permission_required">需要麥克風權限才能執行語音喚醒與辨識</string>
+    <string name="toast_ui_language_changed">介面語言：%1$s</string>
+</resources>

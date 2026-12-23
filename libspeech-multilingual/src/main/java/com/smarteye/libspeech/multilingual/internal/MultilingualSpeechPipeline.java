@@ -611,9 +611,16 @@ public final class MultilingualSpeechPipeline {
 
         try {
             String langBefore = senseVoiceEngine.getCurrentLanguageCode();
-            WakeupResult wakeup = senseVoiceEngine.decodeAndMatchWakeup(audioWithPreRoll);
+            WakeupResult wakeup = senseVoiceEngine.decodeAndMatchWakeup(audioWithPreRoll, cfg.isCallbackOnWakeupMiss());
             if (wakeup != null) {
                 if (switchingLanguage || !langBefore.equals(senseVoiceEngine.getCurrentLanguageCode())) {
+                    return;
+                }
+                if (!wakeup.isMatched()) {
+                    dispatchWakeup(wakeup);
+                    while (audioQueue.size() > 3) {
+                        audioQueue.poll();
+                    }
                     return;
                 }
                 if (cfg.isDebug()) {

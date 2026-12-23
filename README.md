@@ -19,6 +19,7 @@
 - **中英直传免手写音素**：内置离线中文单字/多音词组表与 CMUdict 英文发音词典（含 OOV 规则回退），直接传入中文、英文、中英混合或数字拼音即可自动转写，同时 100% 兼容原始 `ppinyin` / ARPAbet 音素格式与 `@展示标签`。
 - **防麦克风冲突 & 离线音频识别**：支持 SDK 内部录音（`INTERNAL_MIC`）与外部音频推流（`EXTERNAL_PCM`，通过 `feedPcm16` / `feedPcmShort` / `feedPcmFloat` 对接业务音频流），并支持 `recognizePcmAsync` / `recognizeWavFileAsync` 一次性离线识别。
 - **零侵入易集成**：`:libspeech` 零 AndroidX / Support Library 依赖，纯 Java 8 实现，可直接源码引用或编译导出独立 `libspeech.aar`。
+- **多语种调试与演示体验增强**：`:libspeech-multilingual` 支持通过 `setCallbackOnWakeupMiss(true)` 在未命中唤醒词时也通过 `onWakeup` 回传 `rawText`（`isMatched() == false` 且保持待机）；配套 `:app-multilingual` 提供 6 套多语种界面/弹窗/日志资源（`en` / `zh` / `zh-rHK` / `zh-rTW` / `ja` / `ko`）、无重建 Activity 的应用内手动语言切换，以及界面语言与识别语种的默认值配置和持久化。
 
 ---
 
@@ -46,8 +47,9 @@ speech-recognition/
 │   └── src/main/
 │       ├── AndroidManifest.xml           # 已开启 android:largeHeap="true"
 │       ├── java/com/smarteye/speechdemo/multilingual/
-│       │   └── MultilingualMainActivity.java # 6 语种下拉切换与 rawText 调试演示
-│       └── res/                          # 布局与主题资源
+│       │   ├── LocaleHelper.java             # 界面语言与识别语种默认值配置、持久化及无重启切换
+│       │   └── MultilingualMainActivity.java # 多语种界面切换、6 语种识别切换与唤醒/识别 rawText 调试演示
+│       └── res/                          # 布局、主题与 6 套多语种字符串资源（en / zh / zh-rHK / zh-rTW / ja / ko）
 ├── libspeech/                            # 轻量中英离线语音唤醒与识别 SDK 模块
 │   ├── build.gradle                      # 自动拷贝 release 产物至 libspeech.aar
 │   ├── consumer-rules.pro                # 混淆保留规则
@@ -81,6 +83,7 @@ speech-recognition/
 │       │   │   ├── MultilingualSpeechEngine.java  # 核心入口（含 switchLanguage / switchLanguageAsync）
 │       │   │   ├── MultilingualSpeechConfig.java  # 配置与 Builder
 │       │   │   ├── SpeechLanguage.java            # 6 个 SenseVoice 原生支持语种枚举
+│       │   │   ├── WakeupResult.java              # 唤醒结果（含 rawText 与 isMatched()）
 │       │   │   └── internal/                      # SenseVoiceEngine、VadEngine、AudioPreRollBuffer、MultilingualKeywordMatcher、ZhPinyinTable、JaKanaTable 等
 │       │   └── jniLibs/                  # arm64-v8a & armeabi-v7a 原生 .so 库
 │       └── test/                         # JUnit 4 单元测试

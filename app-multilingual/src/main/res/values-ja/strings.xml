@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App & Card Titles / Labels -->
+    <string name="app_name">多言語音声ウェイクアップ・認識 Demo</string>
+    <string name="card_language_title">言語切替（SenseVoice-Small：中/英/日/韓/広東/自動）</string>
+    <string name="label_ui_language">表示言語：</string>
+    <string name="label_current_language">認識言語：</string>
+    <string name="card_status_title">動作状態と認識結果</string>
+    <string name="label_current_state">現在の状態：</string>
+    <string name="label_last_wakeup">直近の起動：</string>
+    <string name="label_matched_command">一致コマンド：</string>
+    <string name="label_raw_text">認識原文：</string>
+    <string name="label_metrics">処理時間：</string>
+    <string name="card_control_title">音声コントロール</string>
+    <string name="btn_init_start_wakeup">初期化して待機開始</string>
+    <string name="btn_stop_wakeup">ウェイクアップ停止</string>
+    <string name="btn_pause">リスニング一時停止</string>
+    <string name="btn_resume">ウェイクアップ再開</string>
+    <string name="btn_manual_trigger">手動で1回認識</string>
+    <string name="btn_manual_stop">発話終了して認識</string>
+    <string name="card_keywords_title">動的語彙（| 別名、@ラベル、#しきい値）</string>
+    <string name="label_wakeup_rules">ウェイクアップ語ルール（1行1件）：</string>
+    <string name="btn_update_wakeup">ウェイクアップ語を更新</string>
+    <string name="label_command_rules">コマンド語ルール（1行1件）：</string>
+    <string name="btn_update_commands">コマンド語を更新</string>
+    <string name="btn_reset_keywords">現在の言語の初期語彙に戻す</string>
+    <string name="card_log_title">実行ログ</string>
+    <string name="btn_clear_log">ログ消去</string>
+
+    <!-- Language Spinner Labels -->
+    <string name="lang_zh">中国語 (zh)</string>
+    <string name="lang_en">英語 (en)</string>
+    <string name="lang_ja">日本語 (ja)</string>
+    <string name="lang_ko">韓国語 (ko)</string>
+    <string name="lang_yue">広東語 (yue)</string>
+    <string name="lang_auto">自動検出 (auto)</string>
+    <string name="ui_lang_follow_system">システム設定に従う</string>
+
+    <!-- Engine States -->
+    <string name="state_uninitialized">未初期化</string>
+    <string name="state_idle">待機中</string>
+    <string name="state_wakeup_standby">ウェイクアップ待機</string>
+    <string name="state_listening">発話待ち</string>
+    <string name="state_recognizing">認識中</string>
+    <string name="state_released">解放済み</string>
+
+    <!-- Result / Status / Metrics Helpers -->
+    <string name="result_success">成功</string>
+    <string name="result_failed">失敗</string>
+    <string name="status_waiting_speech">発話を待っています...</string>
+    <string name="status_wakeup_not_matched">ウェイクアップ語不一致</string>
+    <string name="status_no_command_matched">一致するコマンド語がありません</string>
+    <string name="status_asr_timeout">発話待機がタイムアウトしました</string>
+    <string name="text_empty">(空)</string>
+    <string name="metrics_format">音声 %1$d ms / デコード %2$d ms</string>
+
+    <!-- Log Messages -->
+    <string name="log_ready">準備完了：TEN-VAD + 300ms Pre-roll + SenseVoice-Small (int8) 内蔵、中/英/日/韓/広東/自動検出に対応</string>
+    <string name="log_state_changed">状態変更: %1$s -&gt; %2$s</string>
+    <string name="log_wakeup_hit">ウェイクアップ検出: [%1$s] (raw=\"%2$s\")</string>
+    <string name="log_wakeup_miss">ウェイクアップ不一致 (raw=\"%1$s\")</string>
+    <string name="log_vad_speech_start">TEN-VAD: 発話開始を検出</string>
+    <string name="log_vad_speech_end">TEN-VAD: 発話終了、オフライン認識デコードを実行中...</string>
+    <string name="log_asr_no_match">認識終了: 不一致 (raw=\"%1$s\", %2$s)</string>
+    <string name="log_asr_matched">コマンド一致: [%1$s] (raw=\"%2$s\", %3$s)</string>
+    <string name="log_asr_timeout">タイムアウト前に有効な音声が検出されなかったため待機に戻りました</string>
+    <string name="log_error">エラー [%1$d]: %2$s</string>
+    <string name="log_wakeup_stopped">ウェイクアップ監視を停止しました</string>
+    <string name="log_listening_paused">リスニングを一時停止しました</string>
+    <string name="log_listening_resumed">リスニング再開: %1$s</string>
+    <string name="log_manual_stop_decode">手動で発話を終了し、即時デコードします</string>
+    <string name="log_switching_language">言語を %1$s に切り替えています...</string>
+    <string name="log_switch_language_success">言語 %1$s への切替に成功 (%2$d ms)</string>
+    <string name="log_switch_language_failed">言語 %1$s への切替に失敗 (%2$d ms)</string>
+    <string name="log_language_selected_pending">言語 %1$s を選択しました（初期化後に適用）</string>
+    <string name="log_start_wakeup_result">ウェイクアップ待機開始: %1$s</string>
+    <string name="log_trigger_asr_result">単発コマンド認識を実行: %1$s</string>
+    <string name="log_init_start">SenseVoice-Small + TEN-VAD を非同期初期化中、言語=%1$s ...</string>
+    <string name="log_init_result">エンジン初期化結果: %1$s (%2$d ms)</string>
+    <string name="log_update_wakeup_success">ウェイクアップ語のホット更新に成功しました</string>
+    <string name="log_update_wakeup_failed">ウェイクアップ語のホット更新に失敗しました（元の語彙を維持）</string>
+    <string name="log_update_commands_success">コマンド語のホット更新に成功しました</string>
+    <string name="log_update_commands_failed">コマンド語のホット更新に失敗しました（元の語彙を維持）</string>
+    <string name="log_reset_keywords_done">%1$s の初期語彙に戻しました: wakeup=%2$s, command=%3$s</string>
+    <string name="log_reset_keywords_pending">%1$s の初期語彙テキストに戻しました（初期化後に適用）</string>
+    <string name="log_permission_granted">RECORD_AUDIO 権限が付与されました</string>
+    <string name="log_permission_denied">ユーザーが RECORD_AUDIO 権限を拒否しました</string>
+    <string name="log_ui_language_changed">表示言語を %1$s に切り替えました</string>
+
+    <!-- Toast Prompts -->
+    <string name="toast_error">エラー [%1$d]: %2$s</string>
+    <string name="toast_switch_language_success">%1$s に切り替えました</string>
+    <string name="toast_switch_language_failed">言語の切替に失敗しました</string>
+    <string name="toast_engine_initializing">エンジンを初期化中です。しばらくお待ちください</string>
+    <string name="toast_init_failed">初期化に失敗しました。ログを確認してください</string>
+    <string name="toast_init_required">先にエンジンを初期化してください</string>
+    <string name="toast_update_wakeup_success">ウェイクアップ語を更新しました</string>
+    <string name="toast_update_wakeup_failed">ウェイクアップ語の形式が正しくありません</string>
+    <string name="toast_update_commands_success">コマンド語を更新しました</string>
+    <string name="toast_update_commands_failed">コマンド語の形式が正しくありません</string>
+    <string name="toast_reset_keywords_done">初期語彙に戻しました</string>
+    <string name="toast_permission_required">音声ウェイクアップと認識を実行するにはマイク権限が必要です</string>
+    <string name="toast_ui_language_changed">表示言語：%1$s</string>
+</resources>

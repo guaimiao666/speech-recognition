@@ -278,6 +278,10 @@ public final class SenseVoiceEngine {
     }
 
     public synchronized WakeupResult decodeAndMatchWakeup(float[] samples16k) {
+        return decodeAndMatchWakeup(samples16k, false);
+    }
+
+    public synchronized WakeupResult decodeAndMatchWakeup(float[] samples16k, boolean returnOnMiss) {
         if (recognizer == null || !wakeupEnabled || wakeupMatcher == null
                 || samples16k == null || samples16k.length < MIN_DECODE_SAMPLES) {
             return null;
@@ -289,7 +293,7 @@ public final class SenseVoiceEngine {
             if (debug) {
                 Log.i(TAG, "[Wakeup][" + currentLanguageCode + "] rawText='' (" + inferenceMs + "ms)");
             }
-            return null;
+            return returnOnMiss ? new WakeupResult("", "", System.currentTimeMillis(), false) : null;
         }
         boolean enableZhPinyin = isChinesePinyinLanguage(currentLanguageCode);
         boolean enableJaKana = isJapaneseKanaLanguage(currentLanguageCode);
@@ -306,9 +310,9 @@ public final class SenseVoiceEngine {
                     + " best=" + bestInfo + " (" + inferenceMs + "ms)");
         }
         if (hit == null) {
-            return null;
+            return returnOnMiss ? new WakeupResult("", rawText, System.currentTimeMillis(), false) : null;
         }
-        return new WakeupResult(hit.label, rawText, System.currentTimeMillis());
+        return new WakeupResult(hit.label, rawText, System.currentTimeMillis(), true);
     }
 
     public synchronized AsrResult decodeAndMatchCommand(float[] samples16k) {

@@ -3,7 +3,9 @@ package com.smarteye.speechdemo.multilingual;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
@@ -30,7 +32,9 @@ import com.smarteye.libspeech.multilingual.WakeupResult;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -45,59 +49,89 @@ public class MultilingualMainActivity extends Activity {
     private static final int PENDING_START_WAKEUP = 1;
     private static final int PENDING_MANUAL_ASR = 2;
 
+    private static final class UiLanguageOption {
+        final String tag;
+        final String nativeLabel; // null 表示跟随系统
+
+        UiLanguageOption(String tag, String nativeLabel) {
+            this.tag = tag;
+            this.nativeLabel = nativeLabel;
+        }
+    }
+
+    private static final UiLanguageOption[] UI_LANGUAGE_OPTIONS = new UiLanguageOption[]{
+            new UiLanguageOption(LocaleHelper.TAG_SYSTEM, null),
+            new UiLanguageOption(LocaleHelper.TAG_ZH, "简体中文"),
+            new UiLanguageOption(LocaleHelper.TAG_ZH_HK, "繁體中文（香港）"),
+            new UiLanguageOption(LocaleHelper.TAG_ZH_TW, "繁體中文（台灣）"),
+            new UiLanguageOption(LocaleHelper.TAG_EN, "English"),
+            new UiLanguageOption(LocaleHelper.TAG_JA, "日本語"),
+            new UiLanguageOption(LocaleHelper.TAG_KO, "한국어")
+    };
+
     private static final class LanguagePreset {
         final SpeechLanguage language;
-        final String label;
+        final int labelResId;
         final String wakeupRules;
         final String commandRules;
 
-        LanguagePreset(SpeechLanguage language, String label, String wakeupRules, String commandRules) {
+        LanguagePreset(SpeechLanguage language, int labelResId, String wakeupRules, String commandRules) {
             this.language = language;
-            this.label = label;
+            this.labelResId = labelResId;
             this.wakeupRules = wakeupRules;
             this.commandRules = commandRules;
-        }
-
-        @Override
-        public String toString() {
-            return label;
         }
     }
 
     private static final LanguagePreset[] PRESETS = new LanguagePreset[]{
             new LanguagePreset(
                     SpeechLanguage.ZH,
-                    "中文 (zh)",
+                    R.string.lang_zh,
                     "你好助手|你好小安 @你好助手",
                     "开始录像 @开始录像\n结束录像|停止录像 @结束录像\n拍照|拍张照片 @拍照\n紧急报警|报警 @紧急报警"),
             new LanguagePreset(
                     SpeechLanguage.EN,
-                    "English (en)",
+                    R.string.lang_en,
                     "hello assistant|hey assistant @HelloAssistant",
                     "start recording|begin recording @StartRecording\nstop recording|end recording @StopRecording\ntake a photo|take photo @TakePhoto\nemergency alarm|alarm @EmergencyAlarm"),
             new LanguagePreset(
                     SpeechLanguage.JA,
-                    "日本語 (ja)",
-                    "こんにちはアシスタント|こんにちは|今日は|こんにちわ|こんちは|こんちわ @こんにちは",
-                    "録画開始|ろくがかいし|録画を始めて @StartRecording\n録画停止|ろくがていし|録画終了|録画を止めて @StopRecording\n写真を撮って|しゃしんをとって|写真撮影|しゃしん @TakePhoto\n緊急アラーム|きんきゅうあらーむ|アラーム @EmergencyAlarm"),
+                    R.string.lang_ja,
+                    "音声認識|スタート",
+                    "ライト\n明るくして\n暗くして\nライトオフ\nポインター\nポインターオフ\n写真\n録画スタート\n録画ストップ\nバッテリーチェック\nボリュームアップ\nボリュームダウン"),
             new LanguagePreset(
                     SpeechLanguage.KO,
-                    "한국어 (ko)",
+                    R.string.lang_ko,
                     "안녕하세요 비서|안녕 어시스턴트|안녕하세요 @안녕하세요",
                     "녹화 시작|촬영 시작 @StartRecording\n녹화 중지|녹화 종료 @StopRecording\n사진 찍어|사진 촬영 @TakePhoto\n긴급 경보|비상 알람 @EmergencyAlarm"),
             new LanguagePreset(
                     SpeechLanguage.YUE,
-                    "粤语 (yue)",
+                    R.string.lang_yue,
                     "你好助手|你好小安 @你好助手",
                     "开始录影|开始录像 @开始录像\n停止录影|结束录像 @结束录像\n影相|拍照 @拍照\n紧急报警|报警 @紧急报警"),
             new LanguagePreset(
                     SpeechLanguage.AUTO,
-                    "自动检测 (auto)",
+                    R.string.lang_auto,
                     "你好助手|hello assistant|こんにちは|今日は|안녕하세요 @Wakeup",
                     "开始录像|start recording|録画開始|ろくがかいし|녹화 시작 @StartRecording\n结束录像|stop recording|録画停止|ろくがていし|녹화 중지 @StopRecording\n拍照|take photo|写真を撮って|しゃしん|사진 찍어 @TakePhoto\n紧急报警|emergency alarm|緊急アラーム|긴급 경보 @EmergencyAlarm")
     };
 
+    private Spinner spinnerUiLanguage;
     private Spinner spinnerLanguage;
+    private TextView tvCardLanguageTitle;
+    private TextView tvLabelUiLanguage;
+    private TextView tvLabelCurrentLanguage;
+    private TextView tvCardStatusTitle;
+    private TextView tvLabelCurrentState;
+    private TextView tvLabelLastWakeup;
+    private TextView tvLabelMatchedCommand;
+    private TextView tvLabelRawText;
+    private TextView tvLabelMetrics;
+    private TextView tvCardControlTitle;
+    private TextView tvCardKeywordsTitle;
+    private TextView tvLabelWakeupRules;
+    private TextView tvLabelCommandRules;
+    private TextView tvCardLogTitle;
     private TextView tvState;
     private TextView tvWakeup;
     private TextView tvCommand;
@@ -107,79 +141,127 @@ public class MultilingualMainActivity extends Activity {
     private ScrollView scrollLog;
     private EditText etWakeupKeywords;
     private EditText etCommandKeywords;
+    private Button btnStart;
+    private Button btnStop;
+    private Button btnPause;
+    private Button btnResume;
+    private Button btnManualTrigger;
+    private Button btnManualStop;
+    private Button btnUpdateWakeup;
+    private Button btnUpdateCommands;
+    private Button btnResetKeywords;
+    private Button btnClearLog;
+
+    private final List<String> uiLanguageLabels = new ArrayList<>();
+    private ArrayAdapter<String> uiLanguageAdapter;
+    private final List<String> languageLabels = new ArrayList<>();
+    private ArrayAdapter<String> languageAdapter;
 
     private final ArrayDeque<String> logLines = new ArrayDeque<>();
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT);
 
+    private Resources uiResources;
     private ToneGenerator toneGenerator;
     private volatile boolean initializing = false;
     private volatile boolean switchingLanguage = false;
     private int pendingAction = PENDING_NONE;
-    private int currentPresetIndex = 0; // 默认 中文 (zh)
+    private int currentUiLanguageIndex = 0;
+    private boolean uiSpinnerReady = false;
+    private int currentPresetIndex = 0;
     private boolean spinnerReady = false;
+
+    private boolean lastWakeupMissed = false;
+    private int lastCommandStatusResId = 0;
+    private boolean lastRawWasEmpty = false;
+    private long lastAudioDurationMs = -1;
+    private long lastInferenceTimeMs = -1;
 
     private final SpeechCallback speechCallback = new SpeechCallback() {
         @Override
         public void onStateChanged(SpeechState oldState, SpeechState newState) {
             updateStateView(newState);
-            appendLog("状态变更: " + oldState + " -> " + newState);
+            appendLog(uiString(R.string.log_state_changed, getStateLabel(oldState), getStateLabel(newState)));
         }
 
         @Override
         public void onWakeup(WakeupResult result) {
-            tvWakeup.setText(result.getKeyword());
-            tvRawText.setText(result.getRawText());
-            tvCommand.setText("等待说话...");
-            playBeep(ToneGenerator.TONE_PROP_BEEP);
-            appendLog("唤醒命中: [" + result.getKeyword() + "] (raw=\"" + result.getRawText() + "\")");
+            lastRawWasEmpty = result.getRawText().isEmpty();
+            tvRawText.setText(lastRawWasEmpty ? uiString(R.string.text_empty) : result.getRawText());
+            if (result.isMatched()) {
+                lastWakeupMissed = false;
+                tvWakeup.setText(result.getKeyword());
+                lastCommandStatusResId = R.string.status_waiting_speech;
+                tvCommand.setText(uiString(R.string.status_waiting_speech));
+                playBeep(ToneGenerator.TONE_PROP_BEEP);
+                appendLog(uiString(R.string.log_wakeup_hit, result.getKeyword(), result.getRawText()));
+            } else {
+                lastWakeupMissed = true;
+                tvWakeup.setText(uiString(R.string.status_wakeup_not_matched));
+                appendLog(uiString(R.string.log_wakeup_miss, result.getRawText()));
+            }
         }
 
         @Override
         public void onSpeechStart() {
-            appendLog("TEN-VAD: 检测到开始说话");
+            appendLog(uiString(R.string.log_vad_speech_start));
         }
 
         @Override
         public void onSpeechEnd() {
-            appendLog("TEN-VAD: 说话结束，正在执行离线识别解码...");
+            appendLog(uiString(R.string.log_vad_speech_end));
         }
 
         @Override
         public void onAsrResult(AsrResult result) {
-            String metrics = "音频 " + result.getAudioDurationMs()
-                    + " ms / 解码 " + result.getInferenceTimeMs() + " ms";
+            lastAudioDurationMs = result.getAudioDurationMs();
+            lastInferenceTimeMs = result.getInferenceTimeMs();
+            String metrics = uiString(R.string.metrics_format, lastAudioDurationMs, lastInferenceTimeMs);
             tvMetrics.setText(metrics);
-            tvRawText.setText(result.getRawText().isEmpty() ? "(空)" : result.getRawText());
+            lastRawWasEmpty = result.getRawText().isEmpty();
+            tvRawText.setText(lastRawWasEmpty ? uiString(R.string.text_empty) : result.getRawText());
             if (result.isEmpty()) {
-                tvCommand.setText("未命中预设命令词");
-                appendLog("识别结束: 未命中 (raw=\"" + result.getRawText() + "\", " + metrics + ")");
+                lastCommandStatusResId = R.string.status_no_command_matched;
+                tvCommand.setText(uiString(R.string.status_no_command_matched));
+                appendLog(uiString(R.string.log_asr_no_match, result.getRawText(), metrics));
             } else {
+                lastCommandStatusResId = 0;
                 tvCommand.setText(result.getText());
                 playBeep(ToneGenerator.TONE_PROP_ACK);
-                appendLog("命中命令: [" + result.getText() + "] (raw=\"" + result.getRawText() + "\", " + metrics + ")");
+                appendLog(uiString(R.string.log_asr_matched, result.getText(), result.getRawText(), metrics));
             }
         }
 
         @Override
         public void onAsrTimeout() {
-            tvCommand.setText("等待说话超时");
-            appendLog("超时未检测到有效语音，已返回待机");
+            lastCommandStatusResId = R.string.status_asr_timeout;
+            tvCommand.setText(uiString(R.string.status_asr_timeout));
+            appendLog(uiString(R.string.log_asr_timeout));
         }
 
         @Override
         public void onError(int errorCode, String message) {
-            appendLog("错误 [" + errorCode + "]: " + message);
-            showToast("异常 [" + errorCode + "]: " + message);
+            appendLog(uiString(R.string.log_error, errorCode, message));
+            showToast(uiString(R.string.toast_error, errorCode, message));
         }
     };
+
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase));
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        String savedUiLangTag = LocaleHelper.getSavedLanguageTag(this);
+        uiResources = LocaleHelper.getLocalizedResources(this, savedUiLangTag);
         setContentView(R.layout.activity_multilingual_main);
+        setTitle(uiString(R.string.app_name));
 
+        currentPresetIndex = resolveDefaultPresetIndex();
         bindViews();
+        setupUiLanguageSpinner();
         setupLanguageSpinner();
         initToneGenerator();
 
@@ -191,11 +273,26 @@ public class MultilingualMainActivity extends Activity {
             return false;
         });
 
-        appendLog("就绪：内置 TEN-VAD + 300ms Pre-roll + SenseVoice-Small (int8)，支持 中/英/日/韩/粤/自动检测");
+        appendLog(uiString(R.string.log_ready));
     }
 
     private void bindViews() {
+        spinnerUiLanguage = findViewById(R.id.spinnerUiLanguage);
         spinnerLanguage = findViewById(R.id.spinnerLanguage);
+        tvCardLanguageTitle = findViewById(R.id.tvCardLanguageTitle);
+        tvLabelUiLanguage = findViewById(R.id.tvLabelUiLanguage);
+        tvLabelCurrentLanguage = findViewById(R.id.tvLabelCurrentLanguage);
+        tvCardStatusTitle = findViewById(R.id.tvCardStatusTitle);
+        tvLabelCurrentState = findViewById(R.id.tvLabelCurrentState);
+        tvLabelLastWakeup = findViewById(R.id.tvLabelLastWakeup);
+        tvLabelMatchedCommand = findViewById(R.id.tvLabelMatchedCommand);
+        tvLabelRawText = findViewById(R.id.tvLabelRawText);
+        tvLabelMetrics = findViewById(R.id.tvLabelMetrics);
+        tvCardControlTitle = findViewById(R.id.tvCardControlTitle);
+        tvCardKeywordsTitle = findViewById(R.id.tvCardKeywordsTitle);
+        tvLabelWakeupRules = findViewById(R.id.tvLabelWakeupRules);
+        tvLabelCommandRules = findViewById(R.id.tvLabelCommandRules);
+        tvCardLogTitle = findViewById(R.id.tvCardLogTitle);
         tvState = findViewById(R.id.tvState);
         tvWakeup = findViewById(R.id.tvWakeup);
         tvCommand = findViewById(R.id.tvCommand);
@@ -206,34 +303,34 @@ public class MultilingualMainActivity extends Activity {
         etWakeupKeywords = findViewById(R.id.etWakeupKeywords);
         etCommandKeywords = findViewById(R.id.etCommandKeywords);
 
-        Button btnStart = findViewById(R.id.btnStart);
-        Button btnStop = findViewById(R.id.btnStop);
-        Button btnPause = findViewById(R.id.btnPause);
-        Button btnResume = findViewById(R.id.btnResume);
-        Button btnManualTrigger = findViewById(R.id.btnManualTrigger);
-        Button btnManualStop = findViewById(R.id.btnManualStop);
-        Button btnUpdateWakeup = findViewById(R.id.btnUpdateWakeup);
-        Button btnUpdateCommands = findViewById(R.id.btnUpdateCommands);
-        Button btnResetKeywords = findViewById(R.id.btnResetKeywords);
-        Button btnClearLog = findViewById(R.id.btnClearLog);
+        btnStart = findViewById(R.id.btnStart);
+        btnStop = findViewById(R.id.btnStop);
+        btnPause = findViewById(R.id.btnPause);
+        btnResume = findViewById(R.id.btnResume);
+        btnManualTrigger = findViewById(R.id.btnManualTrigger);
+        btnManualStop = findViewById(R.id.btnManualStop);
+        btnUpdateWakeup = findViewById(R.id.btnUpdateWakeup);
+        btnUpdateCommands = findViewById(R.id.btnUpdateCommands);
+        btnResetKeywords = findViewById(R.id.btnResetKeywords);
+        btnClearLog = findViewById(R.id.btnClearLog);
 
         btnStart.setOnClickListener(v -> startWithPermissionCheck(PENDING_START_WAKEUP));
         btnStop.setOnClickListener(v -> {
             MultilingualSpeechEngine.getInstance().stopWakeup();
-            appendLog("已停止唤醒监听");
+            appendLog(uiString(R.string.log_wakeup_stopped));
         });
         btnPause.setOnClickListener(v -> {
             MultilingualSpeechEngine.getInstance().pause();
-            appendLog("已暂停监听");
+            appendLog(uiString(R.string.log_listening_paused));
         });
         btnResume.setOnClickListener(v -> {
             boolean ok = MultilingualSpeechEngine.getInstance().resume();
-            appendLog("恢复监听: " + ok);
+            appendLog(uiString(R.string.log_listening_resumed, getResultLabel(ok)));
         });
         btnManualTrigger.setOnClickListener(v -> startWithPermissionCheck(PENDING_MANUAL_ASR));
         btnManualStop.setOnClickListener(v -> {
             MultilingualSpeechEngine.getInstance().stopListeningAndRecognize();
-            appendLog("手动结束说话，立即解码");
+            appendLog(uiString(R.string.log_manual_stop_decode));
         });
         btnUpdateWakeup.setOnClickListener(v -> applyWakeupKeywords());
         btnUpdateCommands.setOnClickListener(v -> applyCommandKeywords());
@@ -244,13 +341,57 @@ public class MultilingualMainActivity extends Activity {
         });
     }
 
-    private void setupLanguageSpinner() {
-        ArrayAdapter<LanguagePreset> adapter = new ArrayAdapter<>(
+    private void setupUiLanguageSpinner() {
+        String savedTag = LocaleHelper.getSavedLanguageTag(this);
+        currentUiLanguageIndex = 0;
+        for (int i = 0; i < UI_LANGUAGE_OPTIONS.length; i++) {
+            if (UI_LANGUAGE_OPTIONS[i].tag.equals(savedTag)) {
+                currentUiLanguageIndex = i;
+                break;
+            }
+        }
+        rebuildUiLanguageLabels();
+        uiLanguageAdapter = new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_spinner_item,
-                PRESETS);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinnerLanguage.setAdapter(adapter);
+                uiLanguageLabels);
+        uiLanguageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerUiLanguage.setAdapter(uiLanguageAdapter);
+        spinnerUiLanguage.setSelection(currentUiLanguageIndex);
+        spinnerUiLanguage.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!uiSpinnerReady) {
+                    uiSpinnerReady = true;
+                    return;
+                }
+                if (position == currentUiLanguageIndex) {
+                    return;
+                }
+                currentUiLanguageIndex = position;
+                UiLanguageOption option = UI_LANGUAGE_OPTIONS[position];
+                LocaleHelper.saveLanguageTag(MultilingualMainActivity.this, option.tag);
+                uiResources = LocaleHelper.getLocalizedResources(MultilingualMainActivity.this, option.tag);
+                refreshAllUiTexts();
+                String displayLabel = getUiLanguageOptionLabel(option);
+                appendLog(uiString(R.string.log_ui_language_changed, displayLabel));
+                showToast(uiString(R.string.toast_ui_language_changed, displayLabel));
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+    }
+
+    private void setupLanguageSpinner() {
+        rebuildLanguageLabels();
+        languageAdapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                languageLabels);
+        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerLanguage.setAdapter(languageAdapter);
         spinnerLanguage.setSelection(currentPresetIndex);
         spinnerLanguage.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -264,6 +405,8 @@ public class MultilingualMainActivity extends Activity {
                 }
                 currentPresetIndex = position;
                 LanguagePreset preset = PRESETS[position];
+                LocaleHelper.saveSpeechLanguage(MultilingualMainActivity.this, preset.language);
+                String label = getPresetLabel(preset);
                 applyPresetToInputs(preset);
 
                 MultilingualSpeechEngine engine = MultilingualSpeechEngine.getInstance();
@@ -271,7 +414,7 @@ public class MultilingualMainActivity extends Activity {
                     long startMs = SystemClock.elapsedRealtime();
                     switchingLanguage = true;
                     updateLanguageSpinnerEnabled();
-                    appendLog("正在切换语种到 " + preset.label + " ...");
+                    appendLog(uiString(R.string.log_switching_language, label));
                     engine.switchLanguageAsync(
                             preset.language,
                             preset.wakeupRules,
@@ -280,11 +423,16 @@ public class MultilingualMainActivity extends Activity {
                                 switchingLanguage = false;
                                 updateLanguageSpinnerEnabled();
                                 long cost = SystemClock.elapsedRealtime() - startMs;
-                                appendLog("切换语种 " + preset.label + (ok ? " 成功" : " 失败") + " (耗时 " + cost + " ms)");
-                                showToast(ok ? ("已切换至 " + preset.label) : "语种切换失败");
+                                appendLog(uiString(
+                                        ok ? R.string.log_switch_language_success : R.string.log_switch_language_failed,
+                                        label,
+                                        cost));
+                                showToast(ok
+                                        ? uiString(R.string.toast_switch_language_success, label)
+                                        : uiString(R.string.toast_switch_language_failed));
                             });
                 } else {
-                    appendLog("已选择语种 " + preset.label + "（初始化后生效）");
+                    appendLog(uiString(R.string.log_language_selected_pending, label));
                 }
             }
 
@@ -292,6 +440,125 @@ public class MultilingualMainActivity extends Activity {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
+    }
+
+    private String uiString(int resId) {
+        return (uiResources != null ? uiResources : getResources()).getString(resId);
+    }
+
+    private String uiString(int resId, Object... args) {
+        return (uiResources != null ? uiResources : getResources()).getString(resId, args);
+    }
+
+    private String getUiLanguageOptionLabel(UiLanguageOption option) {
+        return option.nativeLabel != null ? option.nativeLabel : uiString(R.string.ui_lang_follow_system);
+    }
+
+    private void rebuildUiLanguageLabels() {
+        uiLanguageLabels.clear();
+        for (UiLanguageOption option : UI_LANGUAGE_OPTIONS) {
+            uiLanguageLabels.add(getUiLanguageOptionLabel(option));
+        }
+    }
+
+    private void rebuildLanguageLabels() {
+        languageLabels.clear();
+        for (LanguagePreset preset : PRESETS) {
+            languageLabels.add(getPresetLabel(preset));
+        }
+    }
+
+    private void refreshAllUiTexts() {
+        setTitle(uiString(R.string.app_name));
+
+        tvCardLanguageTitle.setText(uiString(R.string.card_language_title));
+        tvLabelUiLanguage.setText(uiString(R.string.label_ui_language));
+        tvLabelCurrentLanguage.setText(uiString(R.string.label_current_language));
+        tvCardStatusTitle.setText(uiString(R.string.card_status_title));
+        tvLabelCurrentState.setText(uiString(R.string.label_current_state));
+        tvLabelLastWakeup.setText(uiString(R.string.label_last_wakeup));
+        tvLabelMatchedCommand.setText(uiString(R.string.label_matched_command));
+        tvLabelRawText.setText(uiString(R.string.label_raw_text));
+        tvLabelMetrics.setText(uiString(R.string.label_metrics));
+        tvCardControlTitle.setText(uiString(R.string.card_control_title));
+        tvCardKeywordsTitle.setText(uiString(R.string.card_keywords_title));
+        tvLabelWakeupRules.setText(uiString(R.string.label_wakeup_rules));
+        tvLabelCommandRules.setText(uiString(R.string.label_command_rules));
+        tvCardLogTitle.setText(uiString(R.string.card_log_title));
+
+        btnStart.setText(uiString(R.string.btn_init_start_wakeup));
+        btnStop.setText(uiString(R.string.btn_stop_wakeup));
+        btnPause.setText(uiString(R.string.btn_pause));
+        btnResume.setText(uiString(R.string.btn_resume));
+        btnManualTrigger.setText(uiString(R.string.btn_manual_trigger));
+        btnManualStop.setText(uiString(R.string.btn_manual_stop));
+        btnUpdateWakeup.setText(uiString(R.string.btn_update_wakeup));
+        btnUpdateCommands.setText(uiString(R.string.btn_update_commands));
+        btnResetKeywords.setText(uiString(R.string.btn_reset_keywords));
+        btnClearLog.setText(uiString(R.string.btn_clear_log));
+
+        rebuildUiLanguageLabels();
+        if (uiLanguageAdapter != null) {
+            uiLanguageAdapter.notifyDataSetChanged();
+        }
+        rebuildLanguageLabels();
+        if (languageAdapter != null) {
+            languageAdapter.notifyDataSetChanged();
+        }
+
+        updateStateView(MultilingualSpeechEngine.getInstance().getState());
+        if (lastWakeupMissed) {
+            tvWakeup.setText(uiString(R.string.status_wakeup_not_matched));
+        }
+        if (lastCommandStatusResId != 0) {
+            tvCommand.setText(uiString(lastCommandStatusResId));
+        }
+        if (lastRawWasEmpty) {
+            tvRawText.setText(uiString(R.string.text_empty));
+        }
+        if (lastAudioDurationMs >= 0) {
+            tvMetrics.setText(uiString(R.string.metrics_format, lastAudioDurationMs, lastInferenceTimeMs));
+        }
+    }
+
+    private String getPresetLabel(LanguagePreset preset) {
+        return uiString(preset.labelResId);
+    }
+
+    private int resolveDefaultPresetIndex() {
+        SpeechLanguage target = LocaleHelper.resolveSpeechLanguage(this);
+        for (int i = 0; i < PRESETS.length; i++) {
+            if (PRESETS[i].language == target) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private String getResultLabel(boolean success) {
+        return uiString(success ? R.string.result_success : R.string.result_failed);
+    }
+
+    private String getStateLabel(SpeechState state) {
+        if (state == null) {
+            return uiString(R.string.state_uninitialized);
+        }
+        switch (state) {
+            case UNINITIALIZED:
+                return uiString(R.string.state_uninitialized);
+            case IDLE:
+                return uiString(R.string.state_idle);
+            case WAKEUP_STANDBY:
+                return uiString(R.string.state_wakeup_standby);
+            case LISTENING:
+                return uiString(R.string.state_listening);
+            case RECOGNIZING:
+                return uiString(R.string.state_recognizing);
+            case RELEASED:
+                return uiString(R.string.state_released);
+            default:
+                return state.name();
+        }
     }
 
     private void updateLanguageSpinnerEnabled() {
@@ -321,16 +588,16 @@ public class MultilingualMainActivity extends Activity {
         if (engine.isInitialized()) {
             if (action == PENDING_START_WAKEUP) {
                 boolean started = engine.startWakeup();
-                appendLog("启动待机唤醒: " + started);
+                appendLog(uiString(R.string.log_start_wakeup_result, getResultLabel(started)));
             } else if (action == PENDING_MANUAL_ASR) {
                 boolean triggered = engine.triggerAsrOnce();
-                appendLog("触发单次命令识别: " + triggered);
+                appendLog(uiString(R.string.log_trigger_asr_result, getResultLabel(triggered)));
             }
             return;
         }
 
         if (initializing) {
-            showToast("引擎正在初始化，请稍候");
+            showToast(uiString(R.string.toast_engine_initializing));
             return;
         }
         initializing = true;
@@ -340,18 +607,19 @@ public class MultilingualMainActivity extends Activity {
                 .setLanguage(preset.language)
                 .setInlineWakeupKeywords(etWakeupKeywords.getText().toString())
                 .setInlineCommandKeywords(etCommandKeywords.getText().toString())
+                .setCallbackOnWakeupMiss(true)
                 .setDebug(true)
                 .build();
 
         long startMs = SystemClock.elapsedRealtime();
-        appendLog("开始异步初始化 SenseVoice-Small + TEN-VAD，语种=" + preset.label + " ...");
+        appendLog(uiString(R.string.log_init_start, getPresetLabel(preset)));
         engine.initAsync(getApplicationContext(), cfg, speechCallback, success -> {
             initializing = false;
             updateLanguageSpinnerEnabled();
             long cost = SystemClock.elapsedRealtime() - startMs;
-            appendLog("引擎初始化结果: " + success + " (耗时 " + cost + " ms)");
+            appendLog(uiString(R.string.log_init_result, getResultLabel(success), cost));
             if (!success) {
-                showToast("初始化失败，请查看日志");
+                showToast(uiString(R.string.toast_init_failed));
                 return;
             }
             if (action == PENDING_START_WAKEUP) {
@@ -365,36 +633,37 @@ public class MultilingualMainActivity extends Activity {
     private void applyWakeupKeywords() {
         MultilingualSpeechEngine engine = MultilingualSpeechEngine.getInstance();
         if (!engine.isInitialized()) {
-            showToast("请先初始化引擎");
+            showToast(uiString(R.string.toast_init_required));
             return;
         }
         boolean ok = engine.updateWakeupKeywords(etWakeupKeywords.getText().toString());
-        appendLog("热更新唤醒词" + (ok ? "成功" : "失败（已保留原词表）"));
-        showToast(ok ? "唤醒词热更新成功" : "唤醒词格式有误");
+        appendLog(uiString(ok ? R.string.log_update_wakeup_success : R.string.log_update_wakeup_failed));
+        showToast(uiString(ok ? R.string.toast_update_wakeup_success : R.string.toast_update_wakeup_failed));
     }
 
     private void applyCommandKeywords() {
         MultilingualSpeechEngine engine = MultilingualSpeechEngine.getInstance();
         if (!engine.isInitialized()) {
-            showToast("请先初始化引擎");
+            showToast(uiString(R.string.toast_init_required));
             return;
         }
         boolean ok = engine.updateCommandKeywords(etCommandKeywords.getText().toString());
-        appendLog("热更新命令词" + (ok ? "成功" : "失败（已保留原词表）"));
-        showToast(ok ? "命令词热更新成功" : "命令词格式有误");
+        appendLog(uiString(ok ? R.string.log_update_commands_success : R.string.log_update_commands_failed));
+        showToast(uiString(ok ? R.string.toast_update_commands_success : R.string.toast_update_commands_failed));
     }
 
     private void resetCurrentLanguageKeywords() {
         LanguagePreset preset = PRESETS[currentPresetIndex];
+        String label = getPresetLabel(preset);
         applyPresetToInputs(preset);
         MultilingualSpeechEngine engine = MultilingualSpeechEngine.getInstance();
         if (engine.isInitialized()) {
             boolean wOk = engine.updateWakeupKeywords(preset.wakeupRules);
             boolean cOk = engine.updateCommandKeywords(preset.commandRules);
-            appendLog("已恢复 " + preset.label + " 默认词表: wakeup=" + wOk + ", command=" + cOk);
-            showToast("已恢复默认词表");
+            appendLog(uiString(R.string.log_reset_keywords_done, label, getResultLabel(wOk), getResultLabel(cOk)));
+            showToast(uiString(R.string.toast_reset_keywords_done));
         } else {
-            appendLog("已恢复 " + preset.label + " 默认词表文本（初始化后生效）");
+            appendLog(uiString(R.string.log_reset_keywords_pending, label));
         }
     }
 
@@ -412,19 +681,19 @@ public class MultilingualMainActivity extends Activity {
             int action = pendingAction;
             pendingAction = PENDING_NONE;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                appendLog("已授予 RECORD_AUDIO 权限");
+                appendLog(uiString(R.string.log_permission_granted));
                 if (action != PENDING_NONE) {
                     executeAction(action);
                 }
             } else {
-                appendLog("用户拒绝了 RECORD_AUDIO 权限");
-                showToast("需要麦克风权限才能运行语音唤醒与识别");
+                appendLog(uiString(R.string.log_permission_denied));
+                showToast(uiString(R.string.toast_permission_required));
             }
         }
     }
 
     private void updateStateView(SpeechState state) {
-        tvState.setText(state.name());
+        tvState.setText(getStateLabel(state));
         int color;
         switch (state) {
             case WAKEUP_STANDBY:

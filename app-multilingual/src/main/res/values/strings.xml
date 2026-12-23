@@ -1,4 +1,104 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">多语种语音唤醒与识别 Demo</string>
+    <!-- App & Card Titles / Labels -->
+    <string name="app_name">Multilingual Speech Wakeup &amp; ASR Demo</string>
+    <string name="card_language_title">Language (SenseVoice-Small: ZH/EN/JA/KO/YUE/Auto)</string>
+    <string name="label_ui_language">UI Language:</string>
+    <string name="label_current_language">Voice Lang:</string>
+    <string name="card_status_title">Runtime Status &amp; Recognition Result</string>
+    <string name="label_current_state">State:</string>
+    <string name="label_last_wakeup">Last Wakeup:</string>
+    <string name="label_matched_command">Matched Cmd:</string>
+    <string name="label_raw_text">Raw Text:</string>
+    <string name="label_metrics">Metrics:</string>
+    <string name="card_control_title">Speech Control</string>
+    <string name="btn_init_start_wakeup">Init &amp; Start Wakeup</string>
+    <string name="btn_stop_wakeup">Stop Wakeup</string>
+    <string name="btn_pause">Pause Listening</string>
+    <string name="btn_resume">Resume Wakeup</string>
+    <string name="btn_manual_trigger">Single Recognition</string>
+    <string name="btn_manual_stop">Stop &amp; Decode</string>
+    <string name="card_keywords_title">Dynamic Keywords (| alias, @ label, # threshold)</string>
+    <string name="label_wakeup_rules">Wakeup Rules (one per line):</string>
+    <string name="btn_update_wakeup">Hot-Update Wakeup</string>
+    <string name="label_command_rules">Command Rules (one per line):</string>
+    <string name="btn_update_commands">Hot-Update Commands</string>
+    <string name="btn_reset_keywords">Restore Default Keywords</string>
+    <string name="card_log_title">Runtime Logs</string>
+    <string name="btn_clear_log">Clear Log</string>
+
+    <!-- Language Spinner Labels -->
+    <string name="lang_zh">Chinese (zh)</string>
+    <string name="lang_en">English (en)</string>
+    <string name="lang_ja">Japanese (ja)</string>
+    <string name="lang_ko">Korean (ko)</string>
+    <string name="lang_yue">Cantonese (yue)</string>
+    <string name="lang_auto">Auto Detect (auto)</string>
+    <string name="ui_lang_follow_system">Follow System</string>
+
+    <!-- Engine States -->
+    <string name="state_uninitialized">Uninitialized</string>
+    <string name="state_idle">Idle</string>
+    <string name="state_wakeup_standby">Wakeup Standby</string>
+    <string name="state_listening">Listening</string>
+    <string name="state_recognizing">Recognizing</string>
+    <string name="state_released">Released</string>
+
+    <!-- Result / Status / Metrics Helpers -->
+    <string name="result_success">Success</string>
+    <string name="result_failed">Failed</string>
+    <string name="status_waiting_speech">Waiting for speech...</string>
+    <string name="status_wakeup_not_matched">Wakeup not matched</string>
+    <string name="status_no_command_matched">No preset command matched</string>
+    <string name="status_asr_timeout">Speech wait timed out</string>
+    <string name="text_empty">(empty)</string>
+    <string name="metrics_format">Audio %1$d ms / Decode %2$d ms</string>
+
+    <!-- Log Messages -->
+    <string name="log_ready">Ready: Built-in TEN-VAD + 300ms Pre-roll + SenseVoice-Small (int8), supporting ZH/EN/JA/KO/YUE/Auto</string>
+    <string name="log_state_changed">State changed: %1$s -&gt; %2$s</string>
+    <string name="log_wakeup_hit">Wakeup hit: [%1$s] (raw=\"%2$s\")</string>
+    <string name="log_wakeup_miss">Wakeup miss (raw=\"%1$s\")</string>
+    <string name="log_vad_speech_start">TEN-VAD: Speech start detected</string>
+    <string name="log_vad_speech_end">TEN-VAD: Speech ended, running offline recognition decode...</string>
+    <string name="log_asr_no_match">Recognition finished: No match (raw=\"%1$s\", %2$s)</string>
+    <string name="log_asr_matched">Command matched: [%1$s] (raw=\"%2$s\", %3$s)</string>
+    <string name="log_asr_timeout">No valid speech detected before timeout, returned to standby</string>
+    <string name="log_error">Error [%1$d]: %2$s</string>
+    <string name="log_wakeup_stopped">Wakeup listening stopped</string>
+    <string name="log_listening_paused">Listening paused</string>
+    <string name="log_listening_resumed">Resume listening: %1$s</string>
+    <string name="log_manual_stop_decode">Speech stopped manually, decoding now</string>
+    <string name="log_switching_language">Switching language to %1$s ...</string>
+    <string name="log_switch_language_success">Switched language to %1$s succeeded (%2$d ms)</string>
+    <string name="log_switch_language_failed">Switched language to %1$s failed (%2$d ms)</string>
+    <string name="log_language_selected_pending">Selected language %1$s (takes effect after initialization)</string>
+    <string name="log_start_wakeup_result">Start wakeup standby: %1$s</string>
+    <string name="log_trigger_asr_result">Trigger single command recognition: %1$s</string>
+    <string name="log_init_start">Starting async init for SenseVoice-Small + TEN-VAD, language=%1$s ...</string>
+    <string name="log_init_result">Engine init result: %1$s (%2$d ms)</string>
+    <string name="log_update_wakeup_success">Wakeup keywords hot-updated successfully</string>
+    <string name="log_update_wakeup_failed">Wakeup keywords hot-update failed (previous list kept)</string>
+    <string name="log_update_commands_success">Command keywords hot-updated successfully</string>
+    <string name="log_update_commands_failed">Command keywords hot-update failed (previous list kept)</string>
+    <string name="log_reset_keywords_done">Restored default keywords for %1$s: wakeup=%2$s, command=%3$s</string>
+    <string name="log_reset_keywords_pending">Restored default keyword text for %1$s (takes effect after initialization)</string>
+    <string name="log_permission_granted">RECORD_AUDIO permission granted</string>
+    <string name="log_permission_denied">User denied RECORD_AUDIO permission</string>
+    <string name="log_ui_language_changed">UI language switched to %1$s</string>
+
+    <!-- Toast Prompts -->
+    <string name="toast_error">Error [%1$d]: %2$s</string>
+    <string name="toast_switch_language_success">Switched to %1$s</string>
+    <string name="toast_switch_language_failed">Failed to switch language</string>
+    <string name="toast_engine_initializing">Engine is initializing, please wait</string>
+    <string name="toast_init_failed">Initialization failed, please check logs</string>
+    <string name="toast_init_required">Please initialize the engine first</string>
+    <string name="toast_update_wakeup_success">Wakeup keywords updated</string>
+    <string name="toast_update_wakeup_failed">Invalid wakeup keyword format</string>
+    <string name="toast_update_commands_success">Command keywords updated</string>
+    <string name="toast_update_commands_failed">Invalid command keyword format</string>
+    <string name="toast_reset_keywords_done">Default keywords restored</string>
+    <string name="toast_permission_required">Microphone permission is required for speech wakeup and recognition</string>
+    <string name="toast_ui_language_changed">UI language: %1$s</string>
 </resources>

@@ -62,7 +62,7 @@ UNINITIALIZED
 两套模块均提供 `SpeechCallback` 与空实现基类 `SpeechCallback.SimpleSpeechCallback`，默认切回 Android 主线程回调（可通过 `setCallbackOnMainThread(false)` 关闭）：
 
 - `onStateChanged(SpeechState oldState, SpeechState newState)`
-- `onWakeup(WakeupResult result)`（多语种版额外提供 `result.getRawText()`）
+- `onWakeup(WakeupResult result)`（多语种版额外提供 `result.getRawText()` 与 `result.isMatched()`；默认仅命中时回调，开启 `setCallbackOnWakeupMiss(true)` 后待机态未命中或空文本也会回调，`isMatched()` 为 `false`、`getKeyword()` 为 `""`、`getRawText()` 为本次解码文本，且引擎保持在 `WAKEUP_STANDBY`）
 - `onSpeechStart()` / `onSpeechEnd()`
 - `onAsrResult(AsrResult result)`（未命中时 `result.isEmpty()` 为 `true`、`getText()` 为 `""`；多语种版 `getRawText()` 始终保留 SenseVoice 原始转写）
 - `onAsrTimeout()`
@@ -213,6 +213,7 @@ SpeechEngine.getInstance().stopListeningAndRecognize();
 | `setVadMinSilenceDuration(float)` | `0.40f` | 停顿判定时长（秒） |
 | `setInlineWakeupKeywords(String)` | `""` | 内联唤醒词（非空时优先于文件） |
 | `setInlineCommandKeywords(String)` | `""` | 内联命令词（非空时优先于文件） |
+| `setCallbackOnWakeupMiss(boolean)` | `false` | 唤醒待机态未命中时是否仍回调 `onWakeup`（`isMatched()=false`、`keyword=""`、保留 `rawText`，保持 `WAKEUP_STANDBY`） |
 
 快捷工厂：`createDefault()`、`createForLanguage(lang, wakeupRules, commandRules)`、`createWakeupOnly(lang, wakeupRules)`、`createAsrOnly(lang, commandRules)`。
 
@@ -247,10 +248,12 @@ start recording|begin recording @StartRecording
 ### 4.5 快速开始与热切换示例
 
 ```java
-MultilingualSpeechConfig config = MultilingualSpeechConfig.createForLanguage(
-        SpeechLanguage.ZH,
-        "你好助手|你好小安 @你好助手",
-        "开始录像 @开始录像\n结束录像|停止录像 @结束录像");
+MultilingualSpeechConfig config = new MultilingualSpeechConfig.Builder()
+        .setLanguage(SpeechLanguage.ZH)
+        .setInlineWakeupKeywords("你好助手|你好小安 @你好助手")
+        .setInlineCommandKeywords("开始录像 @开始录像\n结束录像|停止录像 @结束录像")
+        .setCallbackOnWakeupMiss(true) // 可选：未命中唤醒词时也回调 rawText 便于调试（默认 false）
+        .build();
 
 MultilingualSpeechEngine.getInstance().initAsync(
         getApplicationContext(),
@@ -258,7 +261,11 @@ MultilingualSpeechEngine.getInstance().initAsync(
         new SpeechCallback.SimpleSpeechCallback() {
             @Override
             public void onWakeup(WakeupResult result) {
-                Log.i("MultiSpeech", "唤醒=" + result.getKeyword() + ", raw=" + result.getRawText());
+                if (result.isMatched()) {
+                    Log.i("MultiSpeech", "唤醒命中=" + result.getKeyword() + ", raw=" + result.getRawText());
+                } else {
+                    Log.i("MultiSpeech", "唤醒未命中, raw=" + result.getRawText());
+                }
             }
 
             @Override
@@ -279,6 +286,16 @@ MultilingualSpeechEngine.getInstance().switchLanguageAsync(
         "録画開始|録画を始めて @StartRecording\n写真を撮って|写真撮影 @TakePhoto",
         ok -> Log.i("MultiSpeech", "switch JA ok=" + ok));
 ```
+
+### 4.6 `:app-multilingual` 演示应用说明
+
+- **6 套多语种资源**：`res/values/`（默认英语 `en`）、`values-zh/`、`values-zh-rHK/`、`values-zh-rTW/`、`values-ja/`、`values-ko/`，覆盖界面标题/按钮、引擎状态、语种下拉项、Toast 弹窗及运行日志（当前共 90 个 key）。
+- **无重启手动切换界面语言**：顶部“界面语言”下拉框支持应用内实时切换（`跟随系统` 与上述 6 种语言，选项使用各语种自称便于切回），通过 `createConfigurationContext` 原地刷新界面文案与状态，**不调用 `recreate()`**，避免中断已初始化的 SenseVoice 引擎。
+- **默认值配置与持久化（[LocaleHelper.java](app-multilingual/src/main/java/com/smarteye/speechdemo/multilingual/LocaleHelper.java)）**：
+  - 使用 `SharedPreferences`（`multilingual_demo_prefs`）持久化界面语言（`ui_language_tag`）和识别语种（`speech_language_code`）；
+  - 可通过编译期常量 `DEFAULT_UI_LANGUAGE_TAG` / `DEFAULT_SPEECH_LANGUAGE` 或运行时 `setDefaultUiLanguageTag(...)` / `setDefaultSpeechLanguage(...)` 预设默认值，并支持 `clearSavedLanguages(...)` 清除已保存偏好；
+  - 界面语言读取优先级：`已保存值 → 配置默认值`；识别语种读取优先级：`已保存值 → 配置默认值 → 按生效界面/系统语言映射`。
+- **唤醒调试展示**：Demo 默认开启 `.setCallbackOnWakeupMiss(true)`，未命中唤醒词时也会在“原始转写”与运行日志中展示本次解码出的 `rawText`（不播放提示音、不切换待机状态）。
 
 ---
 
@@ -344,7 +361,7 @@ dependencies {
 1. **AGP 3.5.4 替换本地 AAR 后报 `1003` / 找不到 `libsherpa-onnx-jni.so`**：属于 AGP 3.5.4 `mergeDebugNativeLibs` 增量构建 bug，覆盖 `app/libs/*.aar` 后执行一次 **Clean 再重新编译**即可解决。
 2. **录像/对讲时录音冲突（`1006`）**：改用 `AudioInputMode.EXTERNAL_PCM`，由业务音频采集模块统一回调 PCM 给 `feedPcm16` / `feedPcmShort` / `feedPcmFloat`。
 3. **`:libspeech` 同前缀多命令词漏报**：默认 `kwsMaxActivePaths = 8`，必要时调高至 `10–12`，并对短词提高 `:加权分`（如 `:1.8`–`:2.0`）、微调 `#触发阈值`。
-4. **`:libspeech-multilingual` 短词识别偏差**：优先使用 **2–4 个词/字的短语**；中文（`zh`/`auto`）已自动启用无调拼音表（`zh_char_ppinyin.bin`）兜底，日语（`ja`/`auto`）已自动启用汉字→平假名读音表（`ja_kanji_kana.bin`）兜底。如仍有偏差，可结合 `result.getRawText()` 将常见近似表达用 `|` 加入别名或微调行尾 `#阈值`。
+4. **`:libspeech-multilingual` 短词识别偏差**：优先使用 **2–4 个词/字的短语**；中文（`zh`/`auto`）已自动启用无调拼音表（`zh_char_ppinyin.bin`）兜底，日语（`ja`/`auto`）已自动启用汉字→平假名读音表（`ja_kanji_kana.bin`）兜底。调优唤醒词时可开启 `.setCallbackOnWakeupMiss(true)`，结合未命中回调中的 `result.getRawText()` 将常见近似表达用 `|` 加入别名或微调行尾 `#阈值`。
 
 ---
 
@@ -358,8 +375,10 @@ dependencies {
 - **多语种版 `:libspeech-multilingual`**
   - [MultilingualSpeechEngine.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/MultilingualSpeechEngine.java)
   - [MultilingualSpeechConfig.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/MultilingualSpeechConfig.java)
+  - [WakeupResult.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/WakeupResult.java)
   - [SpeechLanguage.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/SpeechLanguage.java)
   - [SenseVoiceEngine.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/internal/SenseVoiceEngine.java)
   - [ZhPinyinTable.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/internal/ZhPinyinTable.java)
   - [JaKanaTable.java](libspeech-multilingual/src/main/java/com/smarteye/libspeech/multilingual/internal/JaKanaTable.java)
+  - [LocaleHelper.java（Demo）](app-multilingual/src/main/java/com/smarteye/speechdemo/multilingual/LocaleHelper.java)
   - [MultilingualMainActivity.java（Demo）](app-multilingual/src/main/java/com/smarteye/speechdemo/multilingual/MultilingualMainActivity.java)

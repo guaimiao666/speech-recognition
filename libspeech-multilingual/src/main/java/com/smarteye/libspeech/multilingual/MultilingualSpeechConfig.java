@@ -47,6 +47,7 @@ public final class MultilingualSpeechConfig {
 
     private final long wakeupListenTimeoutMs;
     private final boolean autoResumeWakeupAfterAsr;
+    private final boolean callbackOnWakeupMiss;
     private final boolean callbackOnMainThread;
     private final int audioSource;
     private final boolean debug;
@@ -77,6 +78,7 @@ public final class MultilingualSpeechConfig {
         this.preRollMs = b.preRollMs;
         this.wakeupListenTimeoutMs = b.wakeupListenTimeoutMs;
         this.autoResumeWakeupAfterAsr = b.autoResumeWakeupAfterAsr;
+        this.callbackOnWakeupMiss = b.callbackOnWakeupMiss;
         this.callbackOnMainThread = b.callbackOnMainThread;
         this.audioSource = b.audioSource;
         this.debug = b.debug;
@@ -237,6 +239,15 @@ public final class MultilingualSpeechConfig {
         return autoResumeWakeupAfterAsr;
     }
 
+    /**
+     * 唤醒阶段未命中预设唤醒词时是否也回调 {@link SpeechCallback#onWakeup(WakeupResult)}。
+     * 开启后未命中时 {@link WakeupResult#isMatched()} 为 {@code false}、{@link WakeupResult#getKeyword()} 为空串、
+     * {@link WakeupResult#getRawText()} 为本次解码文本，且引擎保持在 {@link SpeechState#WAKEUP_STANDBY}。
+     */
+    public boolean isCallbackOnWakeupMiss() {
+        return callbackOnWakeupMiss;
+    }
+
     public boolean isCallbackOnMainThread() {
         return callbackOnMainThread;
     }
@@ -350,6 +361,7 @@ public final class MultilingualSpeechConfig {
 
         private long wakeupListenTimeoutMs = 8000L;
         private boolean autoResumeWakeupAfterAsr = true;
+        private boolean callbackOnWakeupMiss = false;
         private boolean callbackOnMainThread = true;
         private int audioSource = MediaRecorder.AudioSource.VOICE_RECOGNITION;
         private boolean debug = false;
@@ -475,6 +487,16 @@ public final class MultilingualSpeechConfig {
 
         public Builder setAutoResumeWakeupAfterAsr(boolean autoResumeWakeupAfterAsr) {
             this.autoResumeWakeupAfterAsr = autoResumeWakeupAfterAsr;
+            return this;
+        }
+
+        /**
+         * 设置唤醒阶段未命中预设唤醒词时是否也回调 {@link SpeechCallback#onWakeup(WakeupResult)}（默认 {@code false}）。
+         * 开启后未命中时 {@link WakeupResult#isMatched()} 为 {@code false}、{@link WakeupResult#getKeyword()} 为空串、
+         * {@link WakeupResult#getRawText()} 为本次解码出的原始文本，且引擎保持在 {@link SpeechState#WAKEUP_STANDBY}。
+         */
+        public Builder setCallbackOnWakeupMiss(boolean callbackOnWakeupMiss) {
+            this.callbackOnWakeupMiss = callbackOnWakeupMiss;
             return this;
         }
 
